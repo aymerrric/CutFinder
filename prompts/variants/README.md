@@ -14,6 +14,7 @@ files. Compare them with `src/prompt_bench.py`, and run with one with
 | `concise` | a shorter prompt suits a small model better | system: about half the length, same rules; `fitness.yaml`: one short bullet per fitness mode |
 | `few_shot` | examples of refused and accepted answers teach the checks faster than rules | system: three refused answers with their reason, one accepted answer |
 | `focused_ops` | sharper operator texts give more useful children | mutations and crossovers replaced by concrete operators (Tighten, Extend, Prune, Explore; Merge, Graft) |
+| `aggressive` | the LLM stays far from the limit because it is told never to be wrong | system: every cut is checked by a counterexample search, the best are proved in Lean, so take risks (a false cut costs one attempt); safe cuts allowed; mutations + `Push`, `Safe`; crossovers: `Strongest` instead of `Min_Violation`. Needs `main.py --counterexample_filter --lean_every 5` |
 
 A variant that replaces `system` must keep the placeholders `{task}`, `{model_code}` and
 `{scoring}` (the fitness text of `fitness.yaml` for the run's `--fitness_mode`), and say nothing

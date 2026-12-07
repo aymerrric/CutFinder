@@ -397,3 +397,17 @@ def test_a_search_without_ga_needs_a_budget(data_dir: str, tmp_path: Path) -> No
 def test_the_run_name_tells_a_search_without_ga() -> None:
     args = arg_parser(["--model_name", "muse-spark-1.3-contributor", "--search", "sample", "--hide_problem"])
     assert make_run_name(args, "hibou").startswith("tsp_muse-spark-1.3-contributor-sample-hidden_hibou_")
+
+
+def test_aggressive_run_filters_asks_for_proofs_and_marks_its_winner(data_dir: str, tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="--counterexample_filter --lean_every"):
+        run(make_args(data_dir, tmp_path, "--prompt_variant", "aggressive"), llm=FakeLLM([TWO_CYCLE_REPLY]))
+    args: argparse.Namespace = make_args(data_dir, tmp_path, "--prompt_variant", "aggressive", "--counterexample_filter",
+                                         "--lean_every", "1", "--lean_wait", "0")
+    args.run_name = "tsp_fake_host_20261207_000000"
+    llm = FakeLLM([TWO_CYCLE_REPLY] * 40)
+    run(args, llm=llm)
+    folder: Path = tmp_path / args.run_name / "lean"
+    assert json.loads((folder / "winner.json").read_text())["status"] == "unproved"  # no Mac answered
+    requests = list(folder.glob("request_*.json"))
+    assert len(requests) <= 1  # none when only the seed cut survives, else one

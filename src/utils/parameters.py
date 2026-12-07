@@ -89,16 +89,18 @@ TEST_FILE: str = "test.pkl"
 # prepare_instances.py). "default": Problem.evaluation_sizes / test_sizes, in evaluation.pkl and
 # test.pkl. "hard": Problem.hard_sizes (larger instances mixed with the default sizes), in
 # evaluation_hard.pkl and test_hard.pkl, from other seeds: for when the best cuts solve the default
-# instances to optimality and stop being ranked (learnt_results.md 5.15). The validation set is the
+# instances to optimality and stop being ranked (learnt_results.md 5.15). "xhard": Problem.xhard_sizes,
+# only sizes the best cuts do not all solve (7 Dec 2026). The validation set is the
 # same at every level. A run keeps its level when resumed (it is in its argv), and runs of
 # different levels are never averaged together (evolution/report.py).
 INSTANCE_LEVEL: str = "default"
-INSTANCE_LEVELS: List[str] = ["default", "hard"]
+INSTANCE_LEVELS: List[str] = ["default", "hard", "xhard"]
 # Seed of each (set, level); replacements of refused instances use the next 19 seeds at most.
 SET_SEEDS: Dict[Tuple[str, str], int] = {
     ("evaluation", "default"): EVALUATION_SEED, ("test", "default"): TEST_SEED,
     ("evaluation", "hard"): 2000, ("test", "hard"): 3000,
     ("selection", "default"): 6000, ("selection", "hard"): 7000,
+    ("evaluation", "xhard"): 12000, ("test", "xhard"): 13000, ("selection", "xhard"): 14000,
 }
 # Selection set: a second held-out set, built like the test set (same sizes) from other seeds, to
 # choose a run's final cut among its best ones instead of taking the highest run fitness (the GA

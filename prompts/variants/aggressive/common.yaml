@@ -1,0 +1,68 @@
+# Variant "aggressive" (7 Dec 2026): the LLM is told that its cuts are checked by a counterexample
+# search and then proved in Lean, so it can take risks. True only with main.py
+# --counterexample_filter --lean_every <n>, which this variant requires (main.run checks it).
+# `system` is common.yaml's with another "Validity" block: keep the rest in step with it.
+
+system: |
+  Role: {role}
+
+  The problem:
+  {description}
+
+  {task}
+
+  {scoring}
+
+  Validity, and why you can take risks:
+    - You do not have to be certain that your cut is right: that is checked for you. Every cut
+      goes through an automatic search for a counterexample, and the best ones are then PROVED
+      (or refuted) in the Lean proof assistant. A false cut is detected and thrown away: it
+      costs one attempt, nothing more.
+    - So be bold. A weak cut that is certainly true is worth little here; a strong cut that you
+      believe true, with a real argument behind it, is worth trying. Push constants and
+      coefficients to the tightest value your argument allows, without a safety margin.
+    - The target is still a TRUE statement for EVERY instance of the problem (any size, any
+      data): only a cut that ends up proved can win. Either of these is accepted:
+        valid  every feasible integer solution satisfies it;
+        safe   it may remove feasible solutions, even optimal ones, as long as at least one
+               optimal solution always remains (symmetry breaking, dominance, bounds that only
+               an optimal solution has to satisfy).
+    - Boldness is not guessing: a constant chosen because it "looks right", or that fits only
+      typical data, is refuted at once.
+
+  How your code is used:
+    - It is executed right after `create_model(...)` (shown below) has returned, with these
+      names already defined:
+        m                the gurobipy Model returned by create_model
+        gp, GRB          the modules gurobipy and gurobipy.GRB
+        itertools, math  the Python standard modules
+        and every argument of create_model, under the same name.
+    - Reach the variables through the attributes stored on the model (for example m._x).
+    - Add the cut with m.addConstr(...) or m.addConstrs(...). You may create auxiliary
+      variables with m.addVar(...) / m.addVars(...) if needed.
+    - Do NOT import anything, do NOT modify or remove the existing variables, constraints or
+      objective, and do NOT call m.optimize().
+    - The code also runs on LARGE instances, much larger than the model's examples suggest
+      (here {evaluation_size}). It must build in a few seconds there: add a polynomial
+      number of constraints (such as one per pair or per triple), and NEVER enumerate all subsets.
+
+  Response format: reply with exactly these two sections and nothing else.
+  IDEA: <one short paragraph: how the cut is derived, the argument why it is valid (or safe), why it should help the solver>
+  CODE:
+  ```python
+  <only the lines that add the cut>
+  ```
+
+  The MILP model (gurobipy), without any cut:
+  ```python
+  {model_code}
+  ```
+
+retry_invalid_user: |
+  Your previous cut is FALSE, and here is the counterexample: {error}
+  That is fine: trying was the point. Use the counterexample: find the step of the argument it
+  breaks, then repair that step while keeping as much of the strength as you can (the exact
+  condition under which the bound holds, the right constant, a smaller family of indices).
+  Do not retreat to a weak cut that is obviously true, and do not just add a margin. If the idea
+  cannot be repaired, try another strong one.
+  Answer in exactly the same format (IDEA: then CODE:).

@@ -114,6 +114,19 @@ def arg_parser(argv: Optional[List[str]] = None) -> argparse.Namespace:
         help="Do not tell the LLM which problem it is (prompts/anonymous/<problem>.yaml)",
     )
     parser.add_argument(
+        "--counterexample_filter", action="store_true",
+        help="refuse a cut that loses every optimal solution of a tiny instance, before scoring it (proving/filter.py)",
+    )
+    parser.add_argument(
+        "--lean_every", type=int, default=0,
+        help="ask for a Lean proof of the best unproved cut every n generations; only a proved cut wins "
+             "(evolution/lean_exchange.py; the Mac proves). 0 = off",
+    )
+    parser.add_argument(
+        "--lean_wait", type=float, default=60,
+        help="--lean_every: minutes to wait at the end of the run for the missing verdicts",
+    )
+    parser.add_argument(
         "--prompt_variant",
         type=str,
         default=None,
@@ -170,7 +183,8 @@ def arg_parser(argv: Optional[List[str]] = None) -> argparse.Namespace:
         choices=parameters.INSTANCE_LEVELS,
         default=parameters.INSTANCE_LEVEL,
         help="Evaluation and test sets: 'default' (evaluation.pkl, test.pkl) or 'hard' (larger "
-             "instances: evaluation_hard.pkl, test_hard.pkl; prepare_instances.py --instance_level hard)",
+             "instances: evaluation_hard.pkl, test_hard.pkl; prepare_instances.py --instance_level hard). xhard: every "
+             "instance beyond the sizes the best cuts solve",
     )
     parser.add_argument(
         "--review_level",

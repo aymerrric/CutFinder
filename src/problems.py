@@ -50,6 +50,7 @@ class Problem:
     # evaluation and test sets of the "hard" instance level (parameters.INSTANCE_LEVEL); None = the
     # problem has none
     hard_sizes: Optional[Sizes] = None
+    xhard_sizes: Optional[Sizes] = None  # the same for the "xhard" level
     # optimality sets of the gap_work fitness (parameters.OPTIMALITY_FILE): sizes the base model
     # proves optimal under the work limit; None = the problem has none
     optimality_sizes: Optional[Sizes] = None
@@ -77,10 +78,11 @@ def instance_set(problem: Problem, kind: str, level: str = parameters.INSTANCE_L
     if level == "default":  # the selection set has the test sizes
         sizes: Sizes = problem.evaluation_sizes if kind == "evaluation" else problem.test_sizes
         return SetSpec(default_file, parameters.SET_SEEDS[(kind, level)], sizes)
-    if problem.hard_sizes is None:
-        raise ValueError(f"{problem.name} has no {level!r} instance level (Problem.hard_sizes in problems.py)")
+    level_sizes: Optional[Sizes] = {"hard": problem.hard_sizes, "xhard": problem.xhard_sizes}[level]
+    if level_sizes is None:
+        raise ValueError(f"{problem.name} has no {level!r} instance level (Problem.{level}_sizes in problems.py)")
     stem, extension = os.path.splitext(default_file)
-    return SetSpec(f"{stem}_{level}{extension}", parameters.SET_SEEDS[(kind, level)], problem.hard_sizes)
+    return SetSpec(f"{stem}_{level}{extension}", parameters.SET_SEEDS[(kind, level)], level_sizes)
 
 
 def _range(low: int, high: int, unit: str) -> str:
@@ -104,6 +106,9 @@ PROBLEMS: Dict[str, Problem] = {
         # to 250 cities (gaps 51-67% at 200), and the best Muse cut, which solves most 60-100-city
         # instances, ends at a 53-100% gap from 125 cities on: larger instances rank such cuts again
         hard_sizes={"min_cities": 60, "max_cities": 200},
+        # runs/analysis/tsp_hard_sizes_20261207.txt: 200 is the first size measured where none of the
+        # best cuts solves an instance within WORK_LIMIT (at 150, the Opus cut solves both with 5 work)
+        xhard_sizes={"min_cities": 200, "max_cities": 250},
         # runs/analysis/tsp_optimality_sizes_20261112.txt: 40-60 cities solved with 0.3-8.7 work
         optimality_sizes={"min_cities": 40, "max_cities": 60},
     ),

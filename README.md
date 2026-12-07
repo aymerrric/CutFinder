@@ -2330,7 +2330,8 @@ removes every optimal solution) is marked ERROR with a red cross in `overview_be
 ("4 runs, 2 ERRORS"), and listed in the new `verdict` column of `runs.csv`. In `overview_best_runs.png`
 a hollow dot then gives the LLM's best run that is not refuted. A note under the figures recalls the
 fitness formula, the seeds and the instances (`fitness_note`, read from `utils/parameters.py` and
-`problems.py`). `refuted_by_model.png` / `.csv`, and a fourth table in `test_results.tex`, say which LLM
+`problems.py`). `public_benchmarks.png` / `.csv` compare default Gurobi, the best LLM cut, the textbook cut and the
+paper's cut on the public sets (2000 s), with the explanation under the table. `refuted_by_model.png` / `.csv`, and a fourth table in `test_results.tex`, say which LLM
 writes the false cuts (computed from `proof_status.collect`).
 
 **R6 marks (29 Nov).** The script reads the counterexample verdicts of the winners from
@@ -2509,6 +2510,46 @@ after each run, and by every fetch tick even while a batch runs; by hand:
 `cd src && ../.venv/bin/python proof_status.py`. The counts are values written by the script
 (no LibreOffice on the Mac to compute formulas): never edit the file by hand. `openpyxl` was added
 to `.venv`. Tests: `tests/test_proof_status.py`.
+
+### Step 53: aggressive cuts proved during the run, harder TSP sets, an industry solver (7 Dec)
+**The idea.** An LLM told never to be wrong stays far from the limit. Here it is told the truth:
+every cut is checked for a counterexample and the best ones are proved in Lean, so it can take
+risks; a false cut costs one attempt.
+- `prompts/variants/aggressive/`: the new "Validity" text, a retry message that gives the
+  counterexample and asks to repair the argument (not to retreat), two more mutations (`Push`: remove
+  the slack; `Safe`: remove solutions, keep an optimal one, give the exchange argument) and the
+  crossover `Strongest` instead of `Min_Violation`. `main.py` refuses this variant without the two
+  options below: the prompt must not promise checks that do not run.
+- `--counterexample_filter` (`src/proving/filter.py`): after the cheap checks and before the scoring,
+  the cut is tried on the problem's tiny instances and on the instances where an agent once found a
+  counterexample (`src/proving/agent_instances.json`, rewritten by `python -m proving.filter --export`),
+  in a child process of at most 60 s. Refused only if an instance loses every optimum; a timeout or a
+  crash refuses nothing.
+- `--lean_every 5` (`src/evolution/lean_exchange.py`): every 5 generations the run writes its best cut
+  without a verdict to `runs/<run>/lean/request_<k>.json`. The Mac's fetch job brings it back,
+  `prove_runs.py --requests` (Sonnet only, then the counterexample agent if Sonnet claims the cut
+  false) writes `verdict_<k>.json`, and `fleet.py verdicts` sends it to the lab at once. A refuted cut
+  leaves the population, its counterexample joins the run's filter and the current generation goes
+  through it again. At the end the run waits up to `--lean_wait` 60 minutes: the best PROVED cut wins
+  (`lean/winner.json` lists the better cuts left without proof). No verdict at all: the best cut not
+  refuted stays, marked `unproved`.
+- The agent proofs count toward `max_per_day` (20).
+
+**Harder TSP sets**, `--instance_level xhard`: 200 to 250 cities (`evaluation_xhard.pkl`,
+`test_xhard.pkl`, for the GA and for the test). At 100 cities the best cuts all score 22 to 27 of 27.18; at
+200 none solves an instance within the 10 work units and they score 25.0 (Opus), 22.6 and 12.3 (Sonnet),
+0.6 (Muse, no tour found): `runs/analysis/tsp_hard_sizes_20261207.txt`.
+
+
+**An industry solver**: `src/industry.py` solves the public sets (TSPLIB, Taillard, OR-Library, GISP) with
+OR-Tools CP-SAT and its own models, under the limits of `benchmark_cut.py`, saved as its `cpsat` row
+(`ortools` added to both `.venv`). For the TSP, Concorde's published times: `runs/analysis/tsp_concorde_20261207.txt`.
+
+**Night job** (`fleet.py`): a run whose instance sets are being built keeps its place under `max_alive`;
+runs waiting for a capped backend reserve no more a5000 machines than can be alive (30 waiting Claude
+runs had blocked every benchmark).
+Tests: `tests/test_proving_filter.py`, `test_lean_exchange.py`, `test_industry.py`, and cases in
+`test_main.py`, `test_prove_runs.py`, `computer_connection/test_fleet.py`.
 
 ## Code conventions
 - Type hints everywhere: parameters, return types (`-> None` included), class attributes

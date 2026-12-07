@@ -153,3 +153,21 @@ def test_a_claimed_invalid_cut_goes_to_the_counterexample_agent(world: Dict[str,
     prove_runs.main(prove_runs.parse_args(["--runs", str(run)]))
     assert [m for _, m, _ in world["asked"]] == ["sonnet"] and len(world["cex"]) == 1
     assert lean_of(run)["cex"]["verdict"] == prove_runs.REFUTED
+
+
+def test_requests_get_a_verdict_and_stay_open_for_the_other_agents(world: Dict[str, Any]) -> None:
+    run = make_run(world["runs"], "tsp_sonnet_host_20261207_000000", "cut H", state="running")
+    (run / "lean").mkdir()
+    for k, code in enumerate(["proved", "unproved", "false", "refuted"], start=1):
+        (run / "lean" / f"request_{k:02d}.json").write_text(json.dumps(
+            {"code": code, "idea": "i", "fitness": 1.0, "generator": "Push"}))
+    world["verdicts"] = {"refuted": prove_runs.REFUTED}
+    world["outcomes"] = [prove_runs.PROVED_SAFE, prove_runs.NOT_PROVED, prove_runs.CLAIMED_INVALID]
+    world["cex_verdict"] = prove_runs.REFUTED
+    prove_runs.main(prove_runs.parse_args(["--requests"]))
+    verdicts = [json.loads((run / "lean" / f"verdict_{k:02d}.json").read_text())["verdict"] for k in (1, 2, 3, 4)]
+    assert sorted(verdicts) == ["proved", "refuted", "refuted", "unproved"] and not (run / "lean.json").exists()
+    assert [m for _, m, _ in world["asked"]] == ["sonnet"] * 3 and len(world["cex"]) == 1
+    assert not prove_runs.pending_requests()
+    cache = prove_runs.load_cache()
+    assert cache[prove_runs.code_key("tsp", "unproved")]["partial"]  # Opus may still try it at the end

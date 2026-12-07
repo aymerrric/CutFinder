@@ -38,7 +38,7 @@ def test_sizes_are_described_for_the_llm() -> None:
 
 def test_every_problem_generates_with_its_sizes() -> None:
     for problem in PROBLEMS.values():
-        for sizes in (problem.validation_sizes, problem.evaluation_sizes, problem.test_sizes, problem.hard_sizes,
+        for sizes in (problem.validation_sizes, problem.evaluation_sizes, problem.test_sizes, problem.hard_sizes, problem.xhard_sizes,
                       problem.optimality_sizes):
             if sizes is not None:
                 assert len(problem.loader("/tmp").generate(1, seed=0, **sizes)) == 1
@@ -64,6 +64,12 @@ def test_hard_level_has_its_own_files_seeds_and_larger_instances() -> None:
                                                                parameters.OPTIMALITY_TEST_SEED]
     assert all(b - a >= 20 for a, b in zip(sorted(seeds), sorted(seeds)[1:]))
     assert tsp.describe_sizes(evaluation.sizes) == "60 to 200 cities"
+
+
+def test_xhard_level_is_beyond_the_default_sizes() -> None:
+    tsp: Problem = PROBLEMS["tsp"]
+    spec: SetSpec = instance_set(tsp, "test", "xhard")
+    assert spec.filename == "test_xhard.pkl" and spec.sizes["min_cities"] > tsp.test_sizes["max_cities"]
 
 
 def test_instance_set_refuses_unknown_levels_and_problems_without_hard_sizes() -> None:

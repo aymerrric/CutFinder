@@ -22,6 +22,11 @@ Run from src/:
     python prove_runs.py --new                              # every finished run without lean.json
     python prove_runs.py --new --dry_run                    # what it would do
 The agents use the user's Claude subscription: --max_per_day caps the proofs started per day.
+
+Proofs asked DURING a run (main.py --lean_every, evolution/lean_exchange.py): --requests answers each
+runs/<run>/lean/request_<k>.json by verdict_<k>.json, before any finished run, with the first agent
+of --agent_models only (and the counterexample agent when it claims the cut false); --after_verdict
+is the command that sends the verdicts to the lab (fleet.py verdicts).
 """
 import argparse
 import contextlib
@@ -31,10 +36,14 @@ import hashlib
 import json
 import logging
 import os
+import shlex
+import subprocess
 import sys
 import time
 from typing import Any, Dict, Iterator, List, Optional
 
+from evolution.individual import Individual
+from evolution.lean_exchange import FOLDER, PROVED, REFUTED as REFUTED_VERDICT, UNPROVED, write_json
 from evolution.population import Population
 from llm.base import LLMError, QuotaExhausted
 from proving import lean
@@ -214,15 +223,16 @@ def seek_counterexample(problem: str, run_name: str, idea: str, code: str, model
 
 def check_run(run: str, cache: Dict[str, Dict[str, Any]], instances: Dict[str, list], models: List[str],
               minutes: float, budget: List[int], dry_run: bool = False, cex_model: Optional[str] = "opus",
-              cex_minutes: float = 20) -> Optional[Dict[str, Any]]:
-    """The check of one run's winner; writes <run>/lean.json. On Stop (cap or subscription limit)
+              cex_minutes: float = 20, request: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """The check of one run's winner; writes <run>/lean.json. With `request` (a request_<k>.json), the
+    check of that cut instead: nothing written in the run. On Stop (cap or subscription limit)
     nothing is written there, but the agent runs already done are kept (cache, marked partial) and
     logged, so they count against the day's cap and are not redone."""
-    name: str = os.path.basename(run.rstrip("/"))
+    name: str = os.path.basename(run.rstrip("/")) + (f"_{request['label']}" if request else "")
     started: List[int] = [budget[0]]
     try:
         return _check_run(run, name, cache, instances, models, minutes, budget, dry_run, cex_model, cex_minutes,
-                          started)
+                          started, request)
     except Stop:
         if not dry_run and started[0] > budget[0]:
             with open(LOG_FILE, "a") as f:
@@ -233,9 +243,11 @@ def check_run(run: str, cache: Dict[str, Dict[str, Any]], instances: Dict[str, l
 
 def _check_run(run: str, name: str, cache: Dict[str, Dict[str, Any]], instances: Dict[str, list],
                models: List[str], minutes: float, budget: List[int], dry_run: bool, cex_model: Optional[str],
-               cex_minutes: float, started: List[int]) -> Optional[Dict[str, Any]]:
+               cex_minutes: float, started: List[int], request: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     problem: str = name.split("_")[0]
-    best = Population.load(os.path.join(run, "population.json")).best
+    best = (Individual(idea=request["idea"], code=request["code"], fitness=request["fitness"],
+                       generator=request["generator"]) if request
+            else Population.load(os.path.join(run, "population.json")).best)
     if best is None or not best.code:
         return None
     key: str = code_key(problem, best.code)
@@ -278,9 +290,10 @@ def _check_run(run: str, name: str, cache: Dict[str, Dict[str, Any]], instances:
             entry.update(lean=attempt["lean"], proof_folder=attempt["proof_folder"], prover=model)
             cache[key] = {"partial": True, "attempts": entry["attempts"]}
             save_cache(cache)
-        cache[key] = {k: entry[k] for k in ("lean", "proof_folder", "prover") if k in entry}
-        save_cache(cache)
-    if (not dry_run and cex_model and entry.get("lean") in (NOT_PROVED, CLAIMED_INVALID, NO_STATEMENT)
+        if not request or entry["lean"] in (PROVED_VALID, PROVED_SAFE):  # else partial: if this cut
+            cache[key] = {k: entry[k] for k in ("lean", "proof_folder", "prover") if k in entry}
+            save_cache(cache)  # wins, the end-of-run check goes on with the other agents
+    if (not dry_run and cex_model and entry.get("lean") in ((CLAIMED_INVALID,) if request else (NOT_PROVED, CLAIMED_INVALID, NO_STATEMENT))
             and "cex" not in entry):  # no proof: look for a counterexample (also for proofs failed earlier)
         if budget[0] <= 0:
             raise Stop("the day's cap of agent proofs is reached (--max_per_day)")
@@ -291,14 +304,47 @@ def _check_run(run: str, name: str, cache: Dict[str, Dict[str, Any]], instances:
         save_cache(cache)
     if not dry_run:
         entry["agent_runs"] = started[0] - budget[0]
-        with open(os.path.join(run, LEAN_JSON), "w") as f:
-            json.dump(entry, f, indent=1)
+        if not request:
+            with open(os.path.join(run, LEAN_JSON), "w") as f:
+                json.dump(entry, f, indent=1)
         with open(LOG_FILE, "a") as f:
             f.write(json.dumps(entry) + "\n")
     print(f"{name}: falsify {entry['falsify']}, Lean {entry.get('lean')}"
           + (f" ({entry['prover']})" if entry.get("prover") else "") + (" [cached]" if entry.get("cached") else "")
           + (f", counterexample search {entry['cex'].get('verdict')}" if entry.get("cex") else ""),
           flush=True)
+    return entry
+
+
+def pending_requests() -> List[str]:
+    """The request files of the runs that have no verdict yet, oldest first."""
+    found: List[str] = glob.glob(os.path.join(parameters.RUNS_DIR, "*", FOLDER, "request_*.json"))
+    return sorted((p for p in found if not os.path.exists(p.replace("request_", "verdict_"))), key=os.path.getmtime)
+
+
+def answer(path: str, cache: Dict[str, Dict[str, Any]], instances: Dict[str, list], args: argparse.Namespace,
+           budget: List[int]) -> Dict[str, Any]:
+    """Check the cut of a request file and write its verdict next to it. Raises Stop like check_run."""
+    with open(path) as f:
+        request: Dict[str, Any] = json.load(f)
+    request["label"] = os.path.basename(path)[:-len(".json")].replace("_", "")
+    entry: Dict[str, Any] = check_run(os.path.dirname(os.path.dirname(path)), cache, instances, args.agent_models[:1],
+                                      args.agent_minutes, budget, False, args.cex_model or None, args.cex_minutes,
+                                      request) or {}
+    cex: Dict[str, Any] = entry.get("cex") or {}
+    # a counterexample outside the assumptions of the Lean model says nothing about our instances
+    refuted: bool = entry.get("falsify") == REFUTED or (
+        cex.get("verdict") == REFUTED and not cex.get("broken_assumptions"))
+    verdict: Dict[str, Any] = {
+        "code": request["code"], "lean": entry.get("lean"), "falsify": entry.get("falsify"),
+        "verdict": REFUTED_VERDICT if refuted
+        else PROVED if entry.get("lean") in (PROVED_VALID, PROVED_SAFE) else UNPROVED}
+    if refuted and cex.get("args"):
+        verdict["instance"] = {"name": f"agent_{cex.get('name', '')}", "args": cex["args"]}
+    write_json(path.replace("request_", "verdict_"), verdict)
+    if args.after_verdict:
+        sent = subprocess.run(shlex.split(args.after_verdict), capture_output=True, text=True)
+        print((sent.stdout + sent.stderr).strip(), flush=True)
     return entry
 
 
@@ -327,6 +373,8 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--cex_model", default="opus",
                         help="the agent that looks for a counterexample when no proof is found ('' = none)")
     parser.add_argument("--cex_minutes", type=float, default=20)
+    parser.add_argument("--requests", action="store_true", help="answer the proof requests of the runs first")
+    parser.add_argument("--after_verdict", default="", help="command run after each verdict (sends it to the lab)")
     parser.add_argument("--dry_run", action="store_true")
     parser.add_argument("--redo", action="store_true", help="check again the --runs that already have lean.json")
     return parser.parse_args(argv)
@@ -350,12 +398,16 @@ def main(args: argparse.Namespace) -> List[Dict[str, Any]]:
         cache: Dict[str, Dict[str, Any]] = load_cache()
         instances: Dict[str, list] = {}
         budget: List[int] = [max(0, args.max_per_day - proofs_today())]
-        for run in runs:
+        for run in [None, *runs]:  # the requests first, and again between two runs: a run waits for them
             try:
+                while args.requests and not args.dry_run and pending_requests():
+                    done.append(answer(pending_requests()[0], cache, instances, args, budget))
+                if run is None:
+                    continue
                 entry = check_run(run, cache, instances, args.agent_models, args.agent_minutes, budget, args.dry_run,
                                   args.cex_model or None, args.cex_minutes)
             except Stop as stop:
-                print(f"stopped before {os.path.basename(run)}: {stop}", flush=True)
+                print(f"stopped before {os.path.basename(run or 'the requests')}: {stop}", flush=True)
                 break
             if entry:
                 done.append(entry)

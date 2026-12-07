@@ -1009,6 +1009,99 @@ def refuted_by_model() -> str:
         "\\bottomrule", "\\end{tabular}", "\\end{table}"])
 
 
+PUBLIC_SETS = {"tsp": "TSP (TSPLIB)", "cwlp": "CWLP (OR-Library)", "jssp": "JSSP (Taillard)", "mcnd": "MCND (CommaLab R)",
+               "gisp": "GISP (D-MIPLIB hard)", "imo6": "IMO6 (N = 3 to 36)"}
+
+
+def public_benchmarks() -> None:
+    """public_benchmarks.png and .csv: default Gurobi, our best LLM cut, the textbook cut and the EvoCut
+    paper's cut on the public sets (runs/benchmark/<problem>/tl2000, 2000 s, one CPU model). Best LLM
+    cut: among the winners solved on the whole set and not proven invalid there, the one that solves
+    most instances, then the smallest mean final gap, then the least time."""
+    import benchmark_cut
+    from problems import PROBLEMS as SPECS
+    from utils import parameters
+    cpu = benchmark_cut.slug(parameters.BENCHMARK_CPU)
+    body, table = [], []
+    for problem, title in PUBLIC_SETS.items():
+        root = os.path.join(RUNS, "benchmark", problem, "tl2000")
+        instances = SPECS[problem].loader(os.path.join(os.path.dirname(RUNS), "data", "benchmark")).load(parameters.BENCHMARK_FILE)
+        upper = benchmark_cut.upper_bounds(instances, benchmark_cut.load_results(os.path.join(root, "base")))
+
+        def measure(label: str) -> Optional[Tuple[int, float, float]]:
+            """(solved, mean final gap in %, hours), None unless every instance is solved or timed out."""
+            found = list(benchmark_cut.load_results(os.path.join(root, label)).get(cpu, {}).values())
+            if len(found) < len(instances):
+                return None
+            gaps = [1.0 if r.mip_gap is None else min(1.0, r.mip_gap) for r in found]
+            return (sum(r.status == "OPTIMAL" for r in found), 100 * sum(gaps) / len(gaps),
+                    sum(2000.0 if r.runtime is None else r.runtime for r in found) / 3600)
+
+        ours = {d: measure(d) for d in os.listdir(root) if d.startswith(problem + "_")
+                and not benchmark_cut.violations(root, d, upper)[0]}
+        ours = {d: m for d, m in ours.items() if m}
+        best = min(ours, key=lambda d: (-ours[d][0], round(ours[d][1], 3), ours[d][2])) if ours else None
+        llm = next((name for key, (name, _) in LLMS.items() if best and best.split("_")[1].startswith(key.replace(":", "-"))),
+                   best.split("_")[1] if best else "")
+        values = [measure("base"), ours.get(best), measure("textbook"), measure("paper_sage")]
+        for name, value in zip(("default Gurobi", best, "textbook", "EvoCut paper"), values):
+            if value:
+                table.append([problem, len(instances), name, value[0], round(value[1], 3), round(value[2], 2)])
+        known = [v for v in values if v]
+        all_solved = all(v[0] == len(instances) for v in known)
+        lines = [("solved", 0, max, lambda v: f"{v[0]}")]
+        if not all_solved:
+            lines.append(("mean final gap", 1, min, lambda v: f"{v[1]:.2f}%" if v[1] < 10 else f"{v[1]:.1f}%"))
+        lines.append(("total time", 2, min, lambda v: f"{60 * v[2]:.0f} min" if v[2] < 1 else f"{v[2]:.1f} h"))
+        for k, (what, column, pick, text) in enumerate(lines):
+            top = pick(v[column] for v in known)
+            tied = len({v[column] for v in known}) == 1
+            cells = [(text(v) + (f" ({llm})" if k == 0 and n == 1 else ""), not tied and v[column] == top) if v else ("\u2013", False)
+                     for n, v in enumerate(values)]
+            body.append((f"{title}, {len(instances)}" if k == 0 else "", what, cells))
+    with open(os.path.join(HERE, "public_benchmarks.csv"), "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["problem", "instances", "cut", "solved", "mean_final_gap_percent", "total_hours"])
+        writer.writerows(table)
+    figure, axis = plt.subplots(figsize=(11, 0.3 * len(body) + 0.9))
+    axis.axis("off")
+    axis.set_xlim(0, 1)
+    axis.set_ylim(len(body) + 0.5, -0.6)
+    places = [0.55, 0.72, 0.86, 1.0]
+    for x, text in zip([0.0, 0.25], ["Public set, instances", ""]):
+        axis.text(x, 0, text, va="center", fontsize=10, color=MUTED)
+    for x, text in zip(places, ["Default Gurobi", "Best LLM cut", "Textbook cut", "EvoCut paper's cut"]):
+        axis.text(x, 0, text, ha="right", va="center", fontsize=10, color=MUTED)
+    for y, (title, what, cells) in enumerate(body, 1):
+        if title:
+            axis.axhline(y - 0.5, color=MUTED, linewidth=0.8 if y == 1 else 0.3)
+        axis.text(0.0, y, title, va="center", fontsize=10, color=INK)
+        axis.text(0.25, y, what, va="center", fontsize=10, color=MUTED)
+        for x, (text, bold) in zip(places, cells):
+            axis.text(x, y, text, ha="right", va="center", fontsize=10, color=INK, fontweight="bold" if bold else "normal")
+    figure.suptitle("The best cuts on public benchmarks: 2000 s per instance", x=0.01, ha="left", fontsize=12, color=INK)
+    save(figure, "public_benchmarks.png", PUBLIC_NOTE)
+
+
+# Written for the results of 7 Dec 2026: read it again when a new cut enters the table
+PUBLIC_NOTE = (
+    "How to read it. Every instance is solved by Gurobi 13 with its default cuts on, for at most 2000 s, on the same CPU "
+    "(Xeon W-1270P, 8 threads). Default Gurobi gets our model alone; the other columns add one family of cuts to it before the "
+    "solve. Solved: optimality proved within 2000 s. Mean final gap: distance left between the best solution and the proved "
+    "bound, averaged over all the instances (0 when solved, 100% without a solution). Total time: sum over the instances, an "
+    "unsolved one counting about 2000 s. Bold: best of the row.\n"
+    "The columns. Best LLM cut: the best of the winners run on the whole set, proven-false ones left out. Textbook cut: "
+    "known inequalities written by hand, no LLM. EvoCut paper's cut: the one the paper selected, solved here.\n"
+    "What it says. (1) The LLM cut beats default Gurobi on the six problems. The TSP gain is the largest: 23 more instances "
+    "solved, in about a quarter of the time. (2) Against the textbook cut, it wins on TSP, JSSP and MCND and loses on CWLP and "
+    "GISP, where every column solves everything and only the time differs. (3) On JSSP and IMO6 most instances stay "
+    "unsolved: the gain is a smaller gap, about half of default Gurobi's. The paper's cut solves one more IMO6 instance, but "
+    "leaves a larger gap. (4) On MCND the gain is small: 3 more instances solved out of 81.\n"
+    "Limits. One solve per instance (one Gurobi seed), so a difference of one or two instances can be luck. The table compares "
+    "cuts on one general model, not ways to solve these problems: Concorde, the dedicated TSP solver, proves the same 54 TSPLIB "
+    "instances in 70.5 s in all (published times, one core, 2003).")
+
+
 def main() -> None:
     runs = load()
     problems = [p for p in PROBLEMS if any(r["problem"] == p for r in runs)]
@@ -1017,6 +1110,7 @@ def main() -> None:
     everything = load_conditions()
     ga_vs_no_ga(everything)
     test_table(everything, refuted_by_model())
+    public_benchmarks()
     ga_vs_baselines(everything)
     train_vs_test(everything)
     cuts = cut_table(everything)

@@ -53,3 +53,9 @@ def test_bad_type_is_refused() -> None:
     with pytest.raises(SystemExit):  # argparse prints the error and exits
         arg_parser(["--population_size", "four"])
 
+
+
+def test_the_aggressive_pipeline_is_opt_in() -> None:
+    """User, 7 Dec 2026: an option to add, never the default of the following runs."""
+    args = arg_parser([])
+    assert args.prompt_variant is None and not args.counterexample_filter and args.lean_every == 0

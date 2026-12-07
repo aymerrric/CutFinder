@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional
 from evolution.evaluator import CutEvaluator, FitnessMode
 from evolution.genetic import GeneticAlgorithm
 from evolution.individual import SEED, Individual
+from evolution.lean_exchange import LeanExchange
 from evolution.population import Population
 from evolution.prompts import Prompts
 from evolution.recorder import AttemptRecorder
@@ -35,6 +36,7 @@ from llm.factory import make_llm
 from loaders.base import Instance, Loader
 from loaders.sets import BASE
 from problems import PROBLEMS, Problem, check_minimization, instance_set
+from proving.filter import CounterexampleFilter
 from solvers.solver import SolveResult, Solver, machine_info
 from utils import parameters
 from utils.parser import arg_parser
@@ -43,6 +45,7 @@ from utils.run_files import LLM_DIR, LOG, POPULATION, REVIEW, STATUS, run_name_o
 from utils.status import FAILED, FINISHED, STOPPED, RunStatus
 
 logger: logging.Logger = logging.getLogger("main")
+AGGRESSIVE: str = "aggressive"  # the prompt variant that promises the checks of --lean_every
 
 
 def check_same_machine(evaluation: List[Instance], threads: int) -> None:
@@ -172,6 +175,11 @@ def run(args: argparse.Namespace, llm: Optional[LLMClient] = None) -> Population
     problem: Problem = PROBLEMS[args.problem_name]
     if getattr(args, "search", "ga") != "ga" and not args.llm_calls:
         raise ValueError(f"--search {args.search} needs --llm_calls (the LLM call budget)")
+    if args.lean_every and args.search != "ga":
+        raise ValueError("--lean_every works on the generations of the GA: not with --search")
+    if args.prompt_variant == AGGRESSIVE and not (args.lean_every and args.counterexample_filter):
+        raise ValueError(f"the {AGGRESSIVE} prompts tell the LLM that its cuts are checked and proved: "
+                         "add --counterexample_filter --lean_every 5")
     loader: Loader = problem.loader(args.data_dir)
     evaluation_file: str = instance_set(problem, "evaluation", args.instance_level).filename
     for filename in (parameters.VALIDATION_FILE, evaluation_file):
@@ -208,8 +216,11 @@ def run(args: argparse.Namespace, llm: Optional[LLMClient] = None) -> Population
         scoring = scoring[:1]  # deterministic LP: one solver, no extra base solves
     validity: List[Instance] = load_validity(problem, args.validity_dir)
     logger.info(f"validity check: {len(validation)} validation + {len(validity)} validity instances")
+    cex_filter: Optional[CounterexampleFilter] = (CounterexampleFilter(problem.name) if args.counterexample_filter
+                                                  else None)
     evaluator: CutEvaluator = CutEvaluator(problem.base, validation, evaluation, scoring[0], scoring, mode,
-                                           validity=validity, optimality=optimality)
+                                           validity=validity, optimality=optimality,
+                                           refutation=cex_filter.refutation if cex_filter else None)
     prompts: Prompts = Prompts(inspect.getsource(problem.base), variant=args.prompt_variant,
                                fitness_mode=args.fitness_mode,  # the LLM is told how it is scored
                                problem=problem.name,  # and what the problem is
@@ -253,9 +264,12 @@ def run(args: argparse.Namespace, llm: Optional[LLMClient] = None) -> Population
     )
     ga.progress = lambda generation, child: status.update(building=generation, child=child)
     ga.record = AttemptRecorder(os.path.join(run_dir, LLM_DIR))  # every LLM proposal
+    exchange: Optional[LeanExchange] = LeanExchange(run_dir, args.lean_every, cex_filter) if args.lean_every else None
     start: float = time.time()
 
     def generation_done() -> None:
+        if exchange is not None:  # verdicts that arrived, and the next proof request
+            exchange.generation_done(population)
         population.save(path)
         logger.info(summarize(population, time.time() - start))
         fitness: List[float] = [ind.fitness for ind in population.current]
@@ -273,6 +287,11 @@ def run(args: argparse.Namespace, llm: Optional[LLMClient] = None) -> Population
         while not isinstance(ga, Sampler) and population.generation < args.num_generations:
             ga.generation_step()
             generation_done()
+        if exchange is not None:
+            status.update(phase="lean")
+            exchange.choose_winner(population, args.lean_wait)
+            population.save(path)
+            status.update(best=population.best.fitness)
         if args.review_seeds > 0:
             status.update(phase="review")
             final_review(args, problem, test, population, run_dir, optimality_test)

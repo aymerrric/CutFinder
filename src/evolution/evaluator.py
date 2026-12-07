@@ -2,7 +2,7 @@ import functools
 import logging
 import statistics
 from enum import Enum
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from evolution.genetic import CutRejected
 from evolution.review import SeedScore, score, work_ratios
@@ -141,6 +141,7 @@ class CutEvaluator:
         mode: FitnessMode = FitnessMode.GAP,
         validity: Optional[List[Instance]] = None,
         optimality: Optional[List[Instance]] = None,
+        refutation: Optional[Callable[[str], Optional[str]]] = None,
     ) -> None:
         """
         validation: instances with instance[BASE] (optimal, with solution) and instance[BASE_LP].
@@ -156,6 +157,8 @@ class CutEvaluator:
                   each with a "note"): a cut must keep each optimal solution too.
         optimality: GAP_WORK mode only (required there): instances with instance[BASE] OPTIMAL
                     under the same settings as `solver` (prepare_instances.py --optimality).
+        refutation: the counterexample filter (proving/filter.py): why a cut is false, or None.
+                    Asked after the cheap checks, before the scoring (main.py --counterexample_filter).
         """
         for inst in validation:
             for key in (BASE, BASE_LP):
@@ -177,6 +180,7 @@ class CutEvaluator:
             if BASE not in inst or inst[BASE].status != "OPTIMAL":
                 raise ValueError(f"optimality instance {inst['name']} is not solved to optimality by the base model")
         self.base: Formulation = base
+        self.refutation: Optional[Callable[[str], Optional[str]]] = refutation
         self.validation: List[Instance] = validation
         # smallest first: a refusal then names the simplest counterexample, small enough to be shown
         self.validity: List[Instance] = sorted(validity or [], key=lambda inst: data_size(inst["args"]))
@@ -227,6 +231,9 @@ class CutEvaluator:
         tag, build = self._new_cut(code)
         claim: str = self._check_validity(tag, build)
         self._check_usefulness(tag, build)
+        why: Optional[str] = self.refutation(code) if self.refutation is not None else None
+        if why:
+            raise CutRejected(f"invalid cut: {why}", invalid=True)
         if self.mode.solves_mip:
             self._check_lp_bound(tag, build)  # LP mode makes the same check while scoring
             fitness: float = self._score_gap(tag, build)

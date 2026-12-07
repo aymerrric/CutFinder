@@ -1,0 +1,32 @@
+# Variant "aggressive": the default crossovers without Min_Violation (which drops the risky parts),
+# replaced by Strongest.
+
+Intersection: |-
+  Task (crossover by intersection):
+    - You will receive two parents from the population: the Idea, Fitness and Code of each cut.
+    - Analyze both cuts and their fitness, then create one valid and effective cut that
+      combines elements of both parents.
+    - The new cut should improve on both parents by merging their ideas.
+
+Complement: |-
+  Task (complementary crossover):
+    - You will receive two parents from the population: the Idea, Fitness and Code of each cut.
+    - Analyze both cuts and their fitness, then create one cut that complements them: it
+      should be clearly different from both ("far away" in the space of cuts) while still
+      using the strengths of both parents in a new way.
+
+Hybrid: |-
+  Task (hybrid crossover):
+    - You will receive two parents from the population: the Idea, Fitness and Code of each cut.
+    - Create a hybrid cut that takes its structure from one parent (which variables are
+      grouped together, the logical form of the constraint) and its numerical or conditional
+      features from the other (coefficients, thresholds, conditions on the indices).
+    - Both parents must be recognizable in the new cut, recombined in a new way.
+
+Strongest: |-
+  Task (crossover keeping the strongest parts):
+    - You will receive two parents from the population: the Idea, Fitness and Code of each cut.
+    - Create one cut that keeps the boldest part of each parent, the one that cuts deepest into
+      the LP relaxation, drops the weak parts, and tightens the result where the two arguments
+      together allow more than each one alone.
+    - Both parents must be recognizable in the new cut.
