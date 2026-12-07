@@ -33,7 +33,7 @@ def test_try_folder_and_the_strongest_verdict(tmp_path: Path, capsys) -> None:
 
 def test_a_degenerate_instance_does_not_count_against_other_cuts(tmp_path: Path) -> None:
     """7 Dec: a 1x1 grid had refuted 342 stored IMO6 cuts, a single cell 67 Corridor cuts."""
-    for run, problem, args in (("a", "imo6", {"N": 1}), ("b", "imo6", {"N": 3}), ("c", "corridor", {"nodes": [0]}),
+    for run, problem, args in (("a", "imo6", {"N": 1}), ("b", "imo6", {"N": 3}), ("c", "corridor", {"nodes": [0, 1], "reserves": [0]}),
                                ("d", "cwlp", {"I": [1]})):
         (tmp_path / run).mkdir()
         (tmp_path / run / "lean.json").write_text(json.dumps(

@@ -26,7 +26,7 @@ feasible sets correspond (as `y` outside `Pair` in Jssp.lean).
 
 The answer of the olympiad problem is the minimum of `obj` for `N = 2025`: `2112 = N + 2√N - 3`.
 A cut stating a lower bound on the number of tiles is valid only if that bound holds for EVERY
-`N` (the Lean model has no assumption on `N` but `0 < N`).
+`N ≥ 2` (`hN2`, the only assumption on `N`).
 -/
 
 open BigOperators Finset
@@ -37,6 +37,7 @@ structure Params where
   N : ℕ  -- the grid is N x N
   -- Assumptions
   hN : 0 < N
+  hN2 : 2 ≤ N  -- a 1 x 1 grid is one hole and nothing to tile (user, 7 Dec 2026); hN kept for older proofs
 
 /-- The first row (row 1 in Python). -/
 def first (p : Params) : Fin p.N := ⟨0, p.hN⟩

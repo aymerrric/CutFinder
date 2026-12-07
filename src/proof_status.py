@@ -54,7 +54,7 @@ FOUND: Tuple[str, ...] = ("REFUTED", "SAFE_NOT_VALID")
 FAILED: Tuple[str, ...] = ("not_proved", "claimed_invalid", "no_statement")
 
 ROUNDING: float = 1e-4  # a smaller row violation is solver rounding when Lean proved the cut valid
-DEGENERATE_NOTE: str = " (only on a degenerate instance: 1x1 grid or single cell)"
+DEGENERATE_NOTE: str = " (only on a degenerate instance: 1x1 grid, or a corridor with a single reserve)"
 
 
 def status(lean: Optional[str], falsify: Optional[str], cex: Optional[str]) -> Tuple[str, str]:

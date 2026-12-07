@@ -56,18 +56,19 @@ example : Mcnd.Feasible mcnd ⟨fun _ _ => 1, fun _ => 1⟩ where
       simp [Mcnd.outflow, Mcnd.inflow, Mcnd.supply, mcnd]
   hcap := fun _ => by simp [mcnd]
 
-/-- Corridor: one cell, the reserve, no edge. -/
+/-- Corridor: two cells, no edge; the first is the reserve, the second is not bought. -/
 def corridor : Corridor.Params where
-  n := 1; m := 0; eu := Fin.elim0; ev := Fin.elim0; nR := 1; reserve := fun _ => 0
+  n := 2; m := 0; eu := Fin.elim0; ev := Fin.elim0; nR := 1; reserve := fun _ => 0
   cost := fun _ => 1; utility := fun _ => 1; budget := 1
+  hn2 := le_refl 2
   hnR := by norm_num
   hloop := fun e => e.elim0
   hedge_inj := fun e => e.elim0
   hcost_nn := fun _ => by norm_num
   hutility_nn := fun _ => by norm_num
 
-example : Corridor.Feasible corridor ⟨fun _ => 1, fun _ => 0, 1⟩ where
-  hx_bin := fun _ => Or.inr rfl
+example : Corridor.Feasible corridor ⟨fun i => if i = 0 then 1 else 0, fun _ => 0, 1⟩ where
+  hx_bin := by intro i; by_cases h : i = 0 <;> simp [h]
   hf_nn := fun _ => le_refl 0
   hy_nn := by norm_num
   hbudget := by simp [corridor]
@@ -76,12 +77,11 @@ example : Corridor.Feasible corridor ⟨fun _ => 1, fun _ => 0, 1⟩ where
   harc := fun a => a.1.elim0
   hbalance := by
     intro j
-    fin_cases j
-    simp [Corridor.root, corridor]
+    fin_cases j <;> simp [Corridor.root, corridor]
 
 /-- IMO6, N = 2: holes on the diagonal, two 1 x 1 tiles (the strip of column 2 on row 1, the
 strip of column 1 on row 2). Two tiles is the minimum (N + 2√N - 3 ≈ 1.83). -/
-def imo6 : Imo6.Params := ⟨2, by norm_num⟩
+def imo6 : Imo6.Params := ⟨2, by norm_num, le_refl 2⟩
 
 /-- 1 on the cell (strip a..b, row i) of a tile, written as the list of its three indices. -/
 def tile (a b i : Fin 2) : ℤ := if (a, b, i) = (1, 1, 0) ∨ (a, b, i) = (0, 0, 1) then 1 else 0

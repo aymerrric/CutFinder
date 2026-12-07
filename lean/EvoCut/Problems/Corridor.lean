@@ -29,7 +29,7 @@ Python maximizes the utility of the bought cells by MINIMIZING its negation; `ob
 negation, as in the model.
 
 Assumptions on the data (`proving/problems.py` checks them on our instances): the cells are
-`0..n-1`, at least one reserve, no edge is a loop, and no two edges join the same two cells in
+`0..n-1`, at least two cells, at least one reserve, no edge is a loop, and no two edges join the same two cells in
 either order (Python indexes `f` by the arc), costs and utilities are not negative.
 -/
 
@@ -48,6 +48,7 @@ structure Params where
   utility : Fin n → ℝ  -- utility of a cell
   budget : ℝ
   -- Assumptions
+  hn2 : 2 ≤ n  -- a single cell is no corridor (user, 7 Dec 2026)
   hnR : 0 < nR
   hloop : ∀ e, eu e ≠ ev e
   hedge_inj : ∀ e e', (eu e = eu e' ∧ ev e = ev e') ∨ (eu e = ev e' ∧ ev e = eu e') → e = e'

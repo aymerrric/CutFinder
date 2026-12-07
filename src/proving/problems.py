@@ -109,6 +109,8 @@ def corridor_assumptions(args: Args) -> List[str]:
     n: int = len(args["nodes"])
     if list(args["nodes"]) != list(range(n)):
         broken.append("the cells are not 0..n-1 (the Lean index of a cell is its number)")
+    if n < 2:
+        broken.append("hn2: fewer than two cells")
     if not args["reserves"] or any(not (0 <= r < n) for r in args["reserves"]):
         broken.append("hnR: no reserve, or a reserve is not a cell")
     if any(i == j for (i, j) in args["edges"]):
@@ -123,7 +125,7 @@ def corridor_assumptions(args: Args) -> List[str]:
 
 
 def imo6_assumptions(args: Args) -> List[str]:
-    return [] if args["N"] >= 1 else ["hN: the grid is empty"]
+    return [] if args["N"] >= 2 else ["hN2: the grid is smaller than 2 x 2"]
 
 
 LEAN_PROBLEMS: Dict[str, LeanProblem] = {

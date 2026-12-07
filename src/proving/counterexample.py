@@ -196,10 +196,10 @@ class CounterexampleAgent:
 
 def degenerate(cex: Dict[str, Any], problem: str) -> bool:
     """Is this counterexample an instance without a real problem in it: a 1x1 grid (IMO6, nothing to
-    tile) or a single cell (Corridor)? The cut is then false as stated for every size, but the
+    tile) or a single reserve (Corridor, nothing to connect; our instances have 2 or 3)? The cut is then false as stated for every size, but the
     instance says nothing about the sizes solved, so it must not count against other cuts."""
     args: Dict[str, Any] = cex.get("args") or {}
-    return (problem == "imo6" and args.get("N", 2) < 2) or (problem == "corridor" and len(args.get("nodes", "ab")) < 2)
+    return (problem == "imo6" and args.get("N", 2) < 2) or (problem == "corridor" and len(set(args.get("reserves", "ab"))) < 2)
 
 
 def agent_instances(runs_dir: str = parameters.RUNS_DIR) -> Dict[str, List[Dict[str, Any]]]:
