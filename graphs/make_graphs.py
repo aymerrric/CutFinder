@@ -13,7 +13,11 @@ Only comparable GA runs are kept: 8 cuts x 20 generations, fitness "gap" on the 
 42 43 44, work limit 10, the default instances and prompts (runs started since the
 instance_level option, plus INCLUDE), and runs whose children are not all copies (the Muse runs of
 22 Nov that hit the spend limit). Runs still going count up to their last generation.
-Also writes runs.csv (the runs used).
+Also writes runs.csv (the runs used) and refuted_by_model.png/.csv (which LLM writes the false cuts).
+
+ERROR (red cross) marks a run whose winner is refuted: on a checked instance it removes every optimal
+solution, so its score means nothing. The note under each figure recalls how fitness and test score
+are computed (fitness_note).
 """
 import csv
 import glob
@@ -48,6 +52,7 @@ LLMS = {
 INK, MUTED, GRID = "#1f1f1e", "#6b6a64", "#e4e3de"
 # Runs from before the instance_level option (11 Nov) with the same settings otherwise.
 INCLUDE = {"tsp_muse-spark-1.3-contributor_bengali_20261111_110328"}  # the first Muse run, part of the replicates
+ERROR_RED = "#d6453d"  # a refuted winner; always with a cross and a word, never the colour alone
 PROBLEMS = {"tsp": "TSP", "cwlp": "CWLP", "jssp": "JSSP", "mcnd": "MCND", "corridor": "Corridor",
             "gisp": "GISP", "imo6": "IMO6"}
 
@@ -228,6 +233,18 @@ def at_calls(r: Dict, c: int) -> Optional[float]:
     return r["seed"] if c == 0 else r["trace"][c - 1]
 
 
+def is_error(r: Dict) -> bool:
+    """The run's winner is refuted: it removes every optimal solution of a checked instance."""
+    return r.get("verdict") == "REFUTED"
+
+
+def count_label(label: str, group: List[Dict]) -> str:
+    """Legend entry: "GA (5 runs, 2 ERRORS)"."""
+    errors = sum(map(is_error, group))
+    return (f"{label} ({len(group)} run{'s' * (len(group) > 1)}"
+            + (f", {errors} ERROR{'S' * (errors > 1)}" if errors else "") + ")")
+
+
 def ga_vs_no_ga(runs: List[Dict]) -> None:
     with_ga = {(r["problem"], r["llm"]) for r in runs if r["condition"] == "ga"}
     panels = sorted({(r["problem"], r["llm"]) for r in runs if r["condition"] != "ga"} & with_ga,
@@ -249,7 +266,7 @@ def ga_vs_no_ga(runs: List[Dict]) -> None:
                     xs.append(c)
                     ys.append(statistics.mean(values))
             axis.plot(xs, ys, color=colour, linewidth=2, drawstyle="steps-post",
-                      label=f"{label} ({len(group)} run{'s' * (len(group) > 1)})")
+                      label=count_label(label, group))
             labels.append((xs[-1] + end * 0.02 + 2, ys[-1], f"{ys[-1]:.1f}"))
         style(axis, f"{PROBLEMS[problem]}, {LLMS[llm][0]}", "best training fitness")
         axis.set_xlabel("LLM calls", color=MUTED, fontsize=9)
@@ -261,7 +278,7 @@ def ga_vs_no_ga(runs: List[Dict]) -> None:
         axis.axis("off")
     figure.suptitle("Best training fitness found after X LLM calls, GA against no GA (mean over finished runs)",
                     x=0.01, ha="left", fontsize=12, color=INK)
-    save(figure, "ga_vs_no_ga_calls.png")
+    save(figure, "ga_vs_no_ga_calls.png", fitness_note([p for p, _ in panels], test=False))
 
 
 BOOTSTRAP_RESAMPLES: int = 10_000
@@ -315,14 +332,18 @@ def marks_of(group: List[Dict]) -> str:
     return "".join(mark for verdict, mark in VERDICT_MARKS.items() if verdict in found)
 
 
+TEST_SCORE_NOTE: str = (
+    "Score: mean over 5 Gurobi seeds of $10\\exp(-\\mathrm{mean}_i\\,(g_i^{\\mathrm{cut}}-g_i^{\\mathrm{base}})/"
+    "g_i^{\\mathrm{base}})$, $g_i$ the gap after 10 work units on instance $i$ of 8 instances never seen during the "
+    "search; default Gurobi scores 10, higher is better. ")
 MARKS_NOTE: str = ("$^\\dagger$: at least one run's winner is not valid (a feasible point it removes was "
                    "found) and kept the optimum on every tiny instance tested (safety tested, not proved). "
-                   "$^\\ddagger$: at least one run's winner is refuted (it removes every optimum of a "
-                   "tiny instance); its score stands until the run is re-scored with its best unrefuted cut.")
+                   "$^\\ddagger$ (ERROR): at least one run's winner is refuted (it removes every optimum of a "
+                   "checked instance); its score stands until the run is re-scored with its best unrefuted cut.")
 
 
-def test_table(runs: List[Dict]) -> None:
-    """Three booktabs tables for the paper (test_results.tex) and a compiled preview (test_results.pdf)."""
+def test_table(runs: List[Dict], extra: str = "") -> None:
+    """`extra` (the LaTeX of refuted_by_model) after three booktabs tables for the paper (test_results.tex) and a compiled preview (test_results.pdf)."""
     def group(problem: str, llm: str, mode: str) -> List[Dict]:
         return [r for r in runs if (r["problem"], r["llm"], r["condition"]) == (problem, llm, mode)
                 and r["test"] is not None]
@@ -358,7 +379,7 @@ def test_table(runs: List[Dict]) -> None:
         "of LLM calls. GA: the genetic algorithm. No GA: independent requests for one good cut, with the "
         "problem named or hidden. Recall: requests for the best cuts known in the literature (24 calls). "
         "Seed cut: the hand-written cut every search starts from. "
-        "Score on 5 unseen test seeds, higher is better; default Gurobi scores 10. "
+        + TEST_SCORE_NOTE +
         "Mean $\\pm$ standard deviation over runs, number of runs in brackets; best search in bold. "
         + MARKS_NOTE + "}",
         "\\label{tab:ga-vs-controls}",
@@ -380,7 +401,7 @@ def test_table(runs: List[Dict]) -> None:
         "\\begin{table}[t]", "\\centering", "\\small",
         "\\caption{Test score of the best cut found by the GA, per problem and LLM (20 generations of 8 cuts). "
         "Seed cut: the hand-written cut the GA starts from. "
-        "Score on 5 unseen test seeds, higher is better; default Gurobi scores 10. "
+        + TEST_SCORE_NOTE +
         "Mean $\\pm$ standard deviation over runs, number of runs in brackets; best LLM in bold. "
         + MARKS_NOTE + "}",
         "\\label{tab:ga-per-problem}",
@@ -420,7 +441,7 @@ def test_table(runs: List[Dict]) -> None:
         "Problem & LLM & Control & GA $-$ control & 95\\% interval & $p$ & Runs \\\\", "\\midrule",
         *rows[:-1], "\\bottomrule", "\\end{tabular}", "\\end{table}"])
     body = ("% Written by graphs/make_graphs.py; needs \\usepackage{booktabs,multirow}.\n"
-            + table1 + "\n\n" + table2 + "\n\n" + table3 + "\n")
+            + table1 + "\n\n" + table2 + "\n\n" + table3 + "\n" + (f"\n{extra}\n" if extra else ""))
     with open(os.path.join(HERE, "test_results.tex"), "w") as f:
         f.write(body)
     preview = ("\\documentclass{article}\n\\usepackage[margin=2cm]{geometry}\n"
@@ -443,6 +464,7 @@ def test_table(runs: List[Dict]) -> None:
 
 def load() -> List[Dict]:
     runs = []
+    verdicts = winner_verdicts()
     for status_file in sorted(glob.glob(os.path.join(RUNS, "*", "status.json"))):
         run = os.path.dirname(status_file)
         if "invalid" in run:
@@ -466,7 +488,8 @@ def load() -> List[Dict]:
             best.append(max(values) if values else float("nan"))
         runs.append({"run": os.path.basename(run), "problem": arguments["problem_name"],
                      "llm": arguments["model_name"], "state": status.get("state"),
-                     "mean": mean, "best": best, "test": test_score(run)})
+                     "mean": mean, "best": best, "test": test_score(run),
+                     "verdict": verdicts.get(os.path.basename(run))})
     return runs
 
 
@@ -501,7 +524,8 @@ def averaged(axis, runs: List[Dict], key: str) -> None:
     """One line per LLM: mean over its runs at each generation, band from the lowest to the highest run."""
     labels = []
     for llm, (label, colour) in LLMS.items():
-        group = [r[key] for r in runs if r["llm"] == llm]
+        members = [r for r in runs if r["llm"] == llm]
+        group = [r[key] for r in members]
         if not group:
             continue
         length = max(len(g) for g in group)
@@ -515,7 +539,7 @@ def averaged(axis, runs: List[Dict], key: str) -> None:
                 highs.append(max(values))
         if len(group) > 1:
             axis.fill_between(xs, lows, highs, color=colour, alpha=0.12, linewidth=0)
-        axis.plot(xs, ys, color=colour, linewidth=2, label=f"{label} ({len(group)} run{'s' * (len(group) > 1)})")
+        axis.plot(xs, ys, color=colour, linewidth=2, label=count_label(label, members))
         labels.append((xs[-1] + 0.3, ys[-1], f"{ys[-1]:.1f}"))
     place_labels(axis, labels)
 
@@ -524,8 +548,56 @@ def legend(axis) -> None:
     axis.legend(frameon=False, fontsize=8, loc="best", labelcolor=INK)
 
 
-def save(figure, name: str) -> None:
-    figure.tight_layout()
+ERROR_NOTE: str = ("ERROR: the run's winner is a false cut. On a checked instance it removes every optimal solution, "
+                   "so its score is not a real gain.")
+
+
+def sizes_text(sizes: Dict) -> str:
+    """{"min_jobs": 15, "max_jobs": 20, ...} -> "15-20 jobs x ..."."""
+    parts = []
+    for key, low in sizes.items():
+        if key.startswith("min_"):
+            high = sizes["max_" + key[4:]]
+            span = f"{low}" if low == high else f"{low}\u2013{high}"
+            parts.append({"min_n": f"N = {span}", "min_order": f"lattice side {span}"}.get(key, f"{span} {key[4:]}"))
+    return " \u00d7 ".join(parts)
+
+
+def fitness_note(problems: List[str], test: bool = True, error: bool = True) -> str:
+    """How the training fitness (and the test score) is computed and on which instances, for the foot
+    of a figure. The numbers come from the settings of the runs (utils.parameters, problems.py)."""
+    from problems import PROBLEMS as SETUP
+    from utils import parameters as p
+    lines = [
+        f"{'Fitness and test score' if test else 'Fitness'} = 10 \u00b7 exp(\u2212mean over instances of (gap with cut "
+        f"\u2212 gap without) / gap without), gaps after {p.WORK_LIMIT:g} work units of default Gurobi, averaged over Gurobi "
+        "seeds (10 = no change, 27.2 = all solved). "
+        f"Training: {p.N_EVALUATION} generated instances, seeds {', '.join(map(str, p.FITNESS_SEEDS))}. "
+        + (f"Test: {p.N_TEST} others never seen by the search, seeds 0 to {p.REVIEW_SEEDS - 1}. " if test else "")
+        + f"Kept only if default Gurobi leaves a gap above {100 * p.MIN_BASE_GAP:g}%."]
+    sizes = []
+    for problem in dict.fromkeys(problems):
+        train, held_out = sizes_text(SETUP[problem].evaluation_sizes), sizes_text(SETUP[problem].test_sizes)
+        sizes.append(f"{PROBLEMS[problem]} {train}" + (f" ({held_out})" if test else ""))
+    lines.append(f"Training {'(test) ' if test else ''}sizes: " + "; ".join(sizes) + ".")
+    return "\n".join(lines + [ERROR_NOTE] * error)
+
+
+def save(figure, name: str, note: str = "") -> None:
+    """`note`: small text under the panels, wrapped to the figure's width."""
+    import textwrap
+    width, height = figure.get_size_inches()
+    lines = [piece for line in note.splitlines() for piece in textwrap.wrap(line, int(width * 15.5))]
+    foot = 0.15 * len(lines) + 0.12 if lines else 0.0  # inches
+    if lines:
+        figure.set_size_inches(width, height + foot)
+        figure.text(0.01, 0.06 / (height + foot), "\n".join(lines), fontsize=8, color=MUTED, ha="left", va="bottom",
+                    linespacing=1.25)
+        for box in figure.legends:  # keep the figure's legend above the note
+            box.set_bbox_to_anchor((0.985, (foot + 0.1) / (height + foot)), transform=figure.transFigure)
+    if figure._suptitle is not None:  # 0.12 inch under the top edge, whatever the height (tight_layout keeps its room)
+        figure._suptitle.set_y(1 - 0.12 / (height + foot))
+    figure.tight_layout(rect=(0, foot / (height + foot), 1, 1))
     figure.savefig(os.path.join(HERE, name), dpi=160, facecolor="white")
     plt.close(figure)
 
@@ -543,7 +615,7 @@ def overview(runs: List[Dict], problems: List[str]) -> None:
             axis.axis("off")
         figure.suptitle(f"{what} per generation, per LLM (mean over runs, band = lowest to highest run)",
                         x=0.01, ha="left", fontsize=12, color=INK)
-        save(figure, f"overview_{key}_fitness.png")
+        save(figure, f"overview_{key}_fitness.png", fitness_note(problems, test=False))
 
 
 def best_runs(runs: List[Dict], problems: List[str]) -> None:
@@ -560,21 +632,38 @@ def best_runs(runs: List[Dict], problems: List[str]) -> None:
             tested = [r for r in group if r["test"] is not None]
             top = max(tested, key=lambda r: r["test"]) if tested else max(group, key=lambda r: r["best"][-1])
             xs = list(range(len(top["best"])))
-            axis.plot(xs, top["best"], color=colour, linewidth=2, label=f"{label}: best cut")
-            axis.plot(xs, top["mean"], color=colour, linewidth=1, linestyle=(0, (3, 2)), alpha=0.8,
-                      label=f"{label}: population average")
+            axis.plot(xs, top["best"], color=colour, linewidth=2)
+            axis.plot(xs, top["mean"], color=colour, linewidth=1, linestyle=(0, (3, 2)), alpha=0.8)
             if top["test"] is not None:
-                axis.scatter([20.5], [top["test"]], s=40, color=colour, edgecolor="white", linewidth=2, zorder=3)
-                tests.append((20.9, top["test"], f"test {top['test']:.1f}"))
+                if is_error(top):
+                    axis.scatter([20.5], [top["test"]], s=55, marker="x", color=ERROR_RED, linewidth=2.4, zorder=4)
+                    tests.append((21.1, top["test"], f"{top['test']:.1f} ERROR"))
+                    sound = [r for r in tested if not is_error(r)]
+                    if sound:  # what the LLM really reaches: its best run whose winner is not refuted
+                        value = max(r["test"] for r in sound)
+                        axis.scatter([20.5], [value], s=40, facecolor="white", edgecolor=colour, linewidth=1.8, zorder=3)
+                        tests.append((21.1, value, f"{value:.1f} next"))
+                else:
+                    axis.scatter([20.5], [top["test"]], s=40, color=colour, edgecolor="white", linewidth=2, zorder=3)
+                    tests.append((21.1, top["test"], f"test {top['test']:.1f}"))
         style(axis, PROBLEMS[problem], "fitness")
-        axis.set_xlim(0, 24)
+        axis.set_xlim(0, 26)
         place_labels(axis, tests)
-        axis.legend(frameon=False, fontsize=6.5, loc="best", labelcolor=INK)
     for axis in list(axes.flat)[len(problems):]:
         axis.axis("off")
+    from matplotlib.lines import Line2D
+    handles = [Line2D([], [], color=c, linewidth=2, label=l) for k, (l, c) in LLMS.items() if any(r["llm"] == k for r in runs)]
+    handles += [Line2D([], [], color=MUTED, linewidth=2, label="best cut of the population"),
+                Line2D([], [], color=MUTED, linewidth=1, linestyle=(0, (3, 2)), label="population average"),
+                Line2D([], [], color=MUTED, marker="o", linestyle="", markersize=6, label="test score of the winner"),
+                Line2D([], [], color=ERROR_RED, marker="x", linestyle="", markeredgewidth=2.2, markersize=7,
+                       label="ERROR: winner refuted"),
+                Line2D([], [], color=MUTED, marker="o", markerfacecolor="white", linestyle="", markersize=7,
+                       label="next: best run not refuted")]
+    figure.legend(handles=handles, loc="lower right", bbox_to_anchor=(0.985, 0.06), frameon=False, fontsize=9, labelcolor=INK)
     figure.suptitle("The best run of each LLM (picked by its winner's test score, dot = test score on 5 seeds; "
                     "untested runs by training)", x=0.01, ha="left", fontsize=12, color=INK)
-    save(figure, "overview_best_runs.png")
+    save(figure, "overview_best_runs.png", fitness_note(problems))
 
 
 ARM_MARKERS = {"ga": "o", "sample": "s", "hidden": "^", "recall": "D"}
@@ -596,7 +685,7 @@ def plain(axis, title: str, ylabel: str, xlabel: str = "") -> None:
 
 def ga_vs_baselines(runs: List[Dict]) -> None:
     """Every run's winner on the test set, per problem, LLM and arm, against default Gurobi (10)
-    and the seed cut. Hollow = safe but not valid, cross = refuted (R6)."""
+    and the seed cut. Hollow = safe but not valid, red cross = ERROR (refuted)."""
     from matplotlib.lines import Line2D
     runs = [r for r in runs if r["test"] is not None]
     problems = [p for p in PROBLEMS if any(r["problem"] == p for r in runs)]
@@ -619,7 +708,10 @@ def ga_vs_baselines(runs: List[Dict]) -> None:
                 for r in cell_runs:
                     x = x0 + rng.uniform(-width * 0.18, width * 0.18)
                     if r["verdict"] == "REFUTED":
-                        axis.scatter(x, r["test"], marker="x", s=46, color=colour, linewidths=2, zorder=3)
+                        axis.scatter(x, r["test"], marker="x", s=55, color=ERROR_RED, linewidths=2.4, zorder=5)
+                        if r["test"] == max(o["test"] for o in mine if o["llm"] == llm):  # it looks like the LLM's best
+                            axis.annotate("ERROR", (x, r["test"]), xytext=(7, 0), textcoords="offset points",
+                                          va="center", fontsize=8, color=INK, zorder=5)
                     else:
                         hollow = r["verdict"] == "SAFE_NOT_VALID"
                         axis.scatter(x, r["test"], marker=ARM_MARKERS[arm], s=46, zorder=3,
@@ -641,7 +733,8 @@ def ga_vs_baselines(runs: List[Dict]) -> None:
                for m, (l, c) in CONDITIONS.items()]
     handles += [Line2D([], [], marker="o", linestyle="", markerfacecolor="white", markeredgecolor=MUTED,
                        markersize=7, label="winner safe, not valid"),
-                Line2D([], [], marker="x", linestyle="", color=MUTED, markersize=7, label="winner refuted"),
+                Line2D([], [], marker="x", linestyle="", color=ERROR_RED, markeredgewidth=2.2, markersize=7,
+                       label="ERROR: winner refuted"),
                 Line2D([], [], color=INK, linewidth=1.6, label="mean of the cell"),
                 Line2D([], [], color=MUTED, linestyle="--", label="default Gurobi"),
                 Line2D([], [], color=INK, linestyle=":", label="seed cut")]
@@ -649,7 +742,8 @@ def ga_vs_baselines(runs: List[Dict]) -> None:
                   fontsize=8.5, labelcolor=INK, ncol=1)
     figure.suptitle("Test score of every run's winner, against default Gurobi and the seed cut",
                     x=0.01, ha="left", fontsize=12, color=INK)
-    save(figure, "ga_vs_baselines.png")
+    save(figure, "ga_vs_baselines.png", fitness_note(problems)
+         + " The word ERROR is written where the false cut is its LLM's highest score.")
 
 
 def train_vs_test(runs: List[Dict]) -> None:
@@ -670,6 +764,8 @@ def train_vs_test(runs: List[Dict]) -> None:
             colour = LLMS[r["llm"]][1]
             axis.scatter(max(r["trace"]), r["test"], marker=ARM_MARKERS[r["condition"]], s=40,
                          facecolor=colour, edgecolor="white", linewidths=0.8, zorder=3)
+            if is_error(r):
+                axis.scatter(max(r["trace"]), r["test"], marker="x", s=90, color=ERROR_RED, linewidths=2, zorder=4)
         axis.set_xlim(low, high)
         axis.set_ylim(low, high)
         plain(axis, PROBLEMS[problem], "test score", "best training fitness")
@@ -680,12 +776,14 @@ def train_vs_test(runs: List[Dict]) -> None:
                for k, (l, c) in LLMS.items() if any(r["llm"] == k for r in runs)]
     handles += [Line2D([], [], marker=ARM_MARKERS[m], linestyle="", color=MUTED, markersize=7, label=l)
                 for m, (l, _) in CONDITIONS.items()]
-    handles += [Line2D([], [], color=GRID, linewidth=1.2, label="test = training")]
+    handles += [Line2D([], [], color=GRID, linewidth=1.2, label="test = training"),
+                Line2D([], [], marker="x", linestyle="", color=ERROR_RED, markeredgewidth=2, markersize=8,
+                       label="ERROR: winner refuted")]
     figure.legend(handles=handles, loc="lower right", bbox_to_anchor=(0.985, 0.06), frameon=False,
                   fontsize=8.5, labelcolor=INK)
     figure.suptitle("Training fitness of each run's best cut against its test score (below the diagonal = lost on unseen instances)",
                     x=0.01, ha="left", fontsize=12, color=INK)
-    save(figure, "train_vs_test.png")
+    save(figure, "train_vs_test.png", fitness_note(problems))
 
 
 # Counterexample verdicts of every stored cut (I4, `falsify_cut.py --all`).
@@ -843,7 +941,72 @@ def valid_vs_safe(cuts: List[Dict]) -> None:
                   fontsize=8.5, labelcolor=INK)
     figure.suptitle("Best training fitness of each run: valid cuts only against safe cuts allowed (above the diagonal = safe adds)",
                     x=0.01, ha="left", fontsize=12, color=INK)
-    save(figure, "valid_vs_safe.png")
+    save(figure, "valid_vs_safe.png", fitness_note(problems, test=False, error=False)
+         + " Refuted cuts are left out.")
+
+
+def refuted_by_model() -> str:
+    """Which LLM writes the false cuts: refuted_by_model.png and .csv, and the LaTeX table returned.
+    Winners of every finished run and every distinct stored cut, from proof_status.collect (degenerate
+    instances do not count). New errors: refuted among the cuts with no refuted parent, so a false
+    cut that the GA copies from generation to generation counts once."""
+    import proof_status
+    winners, cuts = proof_status.collect(RUNS)
+    def refuted(item: Dict) -> bool:
+        return item["breaks"] == "validity and safety"
+    new = []
+    for run in sorted({c["run"] for c in cuts}):
+        members = {i["id"]: i for generation in generations(os.path.join(RUNS, run)) for i in generation}
+        mine = [c for c in cuts if c["run"] == run and c["cut"] in members]
+        by_code = {members[c["cut"]]["code"].strip(): c for c in mine}
+        for c in by_code.values():
+            parents = [by_code.get(members[q]["code"].strip()) for q in members[c["cut"]].get("parents") or [] if q in members]
+            if not any(parent and refuted(parent) for parent in parents):
+                new.append(c)
+    rows = []
+    for name in [label for label, _ in LLMS.values()]:
+        counts = [[i for i in items if i["llm"] == name] for items in (winners, cuts, new)]
+        if counts[0] or counts[1]:
+            rows.append([name] + [n for items in counts for n in (sum(map(refuted, items)), len(items))])
+    rows.sort(key=lambda r: -(r[3] / r[4] if r[4] else -1))
+    rows.append(["All"] + [sum(r[k] for r in rows) for k in range(1, 7)])
+    with open(os.path.join(HERE, "refuted_by_model.csv"), "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["llm", "winners_refuted", "winners", "cuts_refuted", "cuts", "new_errors", "cuts_without_refuted_parent"])
+        writer.writerows(rows)
+    def share(bad: int, total: int, brackets: bool = True) -> str:
+        if not total:
+            return "\u2013"
+        percent = f"{100 * bad / total:.1f}%"
+        return f"{bad:,} of {total:,} ({percent})" if brackets else percent
+    header = ["LLM", "Winners refuted", "Stored cuts refuted", "New errors*"]
+    body = [[r[0], share(r[1], r[2]), share(r[3], r[4]), share(r[5], r[6], False)] for r in rows]
+    figure, axis = plt.subplots(figsize=(9, 0.36 * len(body) + 1.0))
+    axis.axis("off")
+    axis.set_xlim(0, 1)
+    axis.set_ylim(len(body) + 0.5, -0.6)
+    columns = [(0.0, "left"), (0.5, "right"), (0.82, "right"), (1.0, "right")]
+    for y, cells in enumerate([header] + body):
+        for (x, side), text in zip(columns, cells):
+            axis.text(x, y, text, ha=side, va="center", fontsize=10, color=MUTED if y == 0 else INK,
+                      fontweight="bold" if y == len(body) else "normal")
+    for y in (0.5, len(body) - 0.5):
+        axis.axhline(y, color=MUTED, linewidth=0.8)
+    figure.suptitle("Which LLM writes the false cuts", x=0.01, ha="left", fontsize=12, color=INK)
+    save(figure, "refuted_by_model.png",
+         "Refuted: on a checked instance, the cut removes every optimal solution. Winners: the best cut of every finished "
+         "run, all settings. Stored cuts: every distinct cut kept by the runs shown in the graphs (none checked for qwen2.5).\n"
+         "*Share refuted among the cuts with no refuted parent, so an error the GA copies counts once.")
+    return "\n".join([
+        "\\begin{table}[t]", "\\centering", "\\small",
+        "\\caption{Refuted cuts per LLM. Refuted: the cut removes every optimal solution of a checked instance. "
+        "Winners: the best cut of every finished run. Stored cuts: every distinct cut the searches kept. "
+        "New errors: share refuted among the cuts with no refuted parent, so an error the GA copies counts once.}",
+        "\\label{tab:refuted-by-model}", "\\begin{tabular}{@{}l r r r@{}}", "\\toprule",
+        "LLM & Winners refuted & Stored cuts refuted & New errors \\\\", "\\midrule",
+        *["\\midrule\n" * (k == len(body) - 1) + " & ".join(c.replace("%", "\\%").replace("\u2013", "--").replace(",", "{,}")
+                                                          for c in cells) + " \\\\" for k, cells in enumerate(body)],
+        "\\bottomrule", "\\end{tabular}", "\\end{table}"])
 
 
 def main() -> None:
@@ -853,7 +1016,7 @@ def main() -> None:
     best_runs(runs, problems)
     everything = load_conditions()
     ga_vs_no_ga(everything)
-    test_table(everything)
+    test_table(everything, refuted_by_model())
     ga_vs_baselines(everything)
     train_vs_test(everything)
     cuts = cut_table(everything)
@@ -867,10 +1030,11 @@ def main() -> None:
                 writer.writerow([c["problem"], c["llm"], c["condition"], c["run"], round(c["fitness"], 3), c["verdict"]])
     with open(os.path.join(HERE, "runs.csv"), "w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["problem", "llm", "run", "state", "generations", "best_training", "test"])
+        writer.writerow(["problem", "llm", "run", "state", "generations", "best_training", "test", "verdict"])
         for r in runs:
             writer.writerow([r["problem"], r["llm"], r["run"], r["state"], len(r["best"]),
-                             round(r["best"][-1], 2), "" if r["test"] is None else round(r["test"], 2)])
+                             round(r["best"][-1], 2), "" if r["test"] is None else round(r["test"], 2),
+                             "ERROR (refuted)" if is_error(r) else r["verdict"] or ""])
     for r in runs:
         print(r["problem"], r["llm"], r["run"], len(r["best"]), round(r["best"][-1], 2), r["test"])
 

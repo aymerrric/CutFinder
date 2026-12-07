@@ -2324,6 +2324,15 @@ matplotlib was added to `.venv` for it (`uv pip install matplotlib`). An LLM sho
 and tables only if its `--model_name` is a key of `LLMS` at the top of the script (Opus 5.5,
 `opus`, added on 28 Nov; its TSP run was skipped before).
 
+**7 Dec, errors and a reminder of the scores.** A run whose winner is refuted (on a checked instance it
+removes every optimal solution) is marked ERROR with a red cross in `overview_best_runs.png`,
+`ga_vs_baselines.png` and `train_vs_test.png`, counted in the legends of the averaged curves
+("4 runs, 2 ERRORS"), and listed in the new `verdict` column of `runs.csv`. In `overview_best_runs.png`
+a hollow dot then gives the LLM's best run that is not refuted. A note under the figures recalls the
+fitness formula, the seeds and the instances (`fitness_note`, read from `utils/parameters.py` and
+`problems.py`). `refuted_by_model.png` / `.csv`, and a fourth table in `test_results.tex`, say which LLM
+writes the false cuts (computed from `proof_status.collect`).
+
 **R6 marks (29 Nov).** The script reads the counterexample verdicts of the winners from
 `runs/falsify/r6_*.jsonl` (lines `<run>:best` written by `src/falsify_cut.py`) and marks the cells
 of Tables 1 and 2: † when a run's winner is safe but not valid (the user's decision: these count
@@ -2364,6 +2373,10 @@ rtx3090 25), with notes (no license, full `/Data`). The new group `rtx2000ada` (
 CPU of the rtx3090 group, so it uses its instance sets (a link on the lab); the GISP/IMO6 API
 entries of the night plan may run there. 28 machines have their own license; the others use the
 WLS one (2 at once) until new keys are added (`computer_connection/README.md`).
+
+**7 Dec: no computation on the lab from 08:00 to 18:00, GPU or CPU, weekends included** (this replaces the
+daytime rule below and the weekend rule of Step 29). Each run is also stopped at 07:55 by a watchdog on its own
+machine (`WATCHDOG` in `fleet.py`). Details: `computer_connection/README.md`.
 
 **Same day: licenses, and runs without a GPU in the daytime.** 28 more keys activated: every a5000
 machine and 24 of 25 rtx3090 have their own license now (rtx2000ada 6). The user allowed runs that
@@ -2422,6 +2435,11 @@ with `cd src && ../.venv/bin/python -m proving.library --rebuild`. A file with i
 compiles unchanged (`lake env lean lean/library/valid/cwlp/linking_agent_sonnet.lean`).
 Each proof `<name>.lean` also has a twin `<name>.py` with the cut's Python code and idea (user, 30 Nov): the agent greps a line of its own cut's code in the library's `*.py` to find a close cut already proved; the label block names the twin and quotes the idea, and INDEX.md has a Python column. `library.refresh()` adds the code of entries made without it.
 Tests: `tests/test_proving_library.py`.
+
+**7 Dec, no more instances with nothing to solve.** The Lean models assume a grid of at least 2 x 2 (IMO6,
+`hN2`), and at least two cells and two different reserves (Corridor, `hn2`, `hR2`). The generators refuse
+anything else (`loaders/corridor.py`, `loaders/imo6.py`, `loaders/validity.py`), and `proving/problems.py` rejects
+such an instance from a counterexample agent. Every stored instance already met the rule.
 
 **7 Dec, the library reorganized** (115 proofs; the single INDEX.md had reached 140 KB, with 407
 family names). An agent now reads only `lean/library/index/<problem>.md` (4 to 35 KB): the shared

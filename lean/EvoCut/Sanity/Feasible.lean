@@ -56,28 +56,41 @@ example : Mcnd.Feasible mcnd ⟨fun _ _ => 1, fun _ => 1⟩ where
       simp [Mcnd.outflow, Mcnd.inflow, Mcnd.supply, mcnd]
   hcap := fun _ => by simp [mcnd]
 
-/-- Corridor: two cells, no edge; the first is the reserve, the second is not bought. -/
+/-- Corridor: two neighbouring cells, both reserves; one unit flows from the first to the second. -/
 def corridor : Corridor.Params where
-  n := 2; m := 0; eu := Fin.elim0; ev := Fin.elim0; nR := 1; reserve := fun _ => 0
-  cost := fun _ => 1; utility := fun _ => 1; budget := 1
+  n := 2; m := 1; eu := fun _ => 0; ev := fun _ => 1; nR := 2; reserve := id
+  cost := fun _ => 1; utility := fun _ => 1; budget := 2
   hn2 := le_refl 2
   hnR := by norm_num
-  hloop := fun e => e.elim0
-  hedge_inj := fun e => e.elim0
+  hR2 := ⟨0, 1, by decide⟩
+  hloop := fun _ => by decide
+  hedge_inj := fun e e' _ => Subsingleton.elim e e'
   hcost_nn := fun _ => by norm_num
   hutility_nn := fun _ => by norm_num
 
-example : Corridor.Feasible corridor ⟨fun i => if i = 0 then 1 else 0, fun _ => 0, 1⟩ where
-  hx_bin := by intro i; by_cases h : i = 0 <;> simp [h]
-  hf_nn := fun _ => le_refl 0
+example : Corridor.Feasible corridor ⟨fun _ => 1, fun a => if a.2 then 0 else 1, 2⟩ where
+  hx_bin := fun _ => Or.inr rfl
+  hf_nn := by intro a; dsimp only; split_ifs <;> norm_num
   hy_nn := by norm_num
-  hbudget := by simp [corridor]
+  hbudget := by
+    change ∑ _i : Fin 2, (1 : ℝ) * ((1 : ℤ) : ℝ) ≤ 2
+    norm_num
   hreserve := fun _ => rfl
-  hsource := by simp [corridor]
-  harc := fun a => a.1.elim0
+  hsource := by
+    change (2 : ℝ) = ∑ _i : Fin 2, ((1 : ℤ) : ℝ)
+    norm_num
+  harc := by
+    intro a
+    change (if a.2 then (0 : ℝ) else 1) ≤ ((2 : ℕ) : ℝ) * ((1 : ℤ) : ℝ)
+    split_ifs <;> norm_num
   hbalance := by
     intro j
-    fin_cases j <;> simp [Corridor.root, corridor]
+    change Fin 2 at j
+    change (∑ a ∈ univ.filter (fun a : Fin 1 × Bool => (if a.2 then (0 : Fin 2) else 1) = j), (if a.2 then (0 : ℝ) else 1))
+        + (if j = (0 : Fin 2) then (2 : ℝ) else 0) = ((1 : ℤ) : ℝ)
+        + ∑ a ∈ univ.filter (fun a : Fin 1 × Bool => (if a.2 then (1 : Fin 2) else 0) = j), (if a.2 then (0 : ℝ) else 1)
+    simp only [Finset.sum_filter, Fintype.sum_prod_type, Fintype.sum_bool, Finset.univ_unique, Finset.sum_singleton]
+    fin_cases j <;> norm_num
 
 /-- IMO6, N = 2: holes on the diagonal, two 1 x 1 tiles (the strip of column 2 on row 1, the
 strip of column 1 on row 2). Two tiles is the minimum (N + 2√N - 3 ≈ 1.83). -/

@@ -1,0 +1,7 @@
+llm,winners_refuted,winners,cuts_refuted,cuts,new_errors,cuts_without_refuted_parent
+qwen3-coder 30B,12,86,340,2870,59,2491
+Muse,1,33,60,2196,46,2166
+Sonnet 5.5,0,23,10,2401,8,2394
+Opus 5.5,0,1,0,148,0,148
+qwen2.5-coder 14B,0,4,0,0,0,0
+All,13,147,410,7615,113,7199

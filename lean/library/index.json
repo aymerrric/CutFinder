@@ -342,6 +342,121 @@
   ]
  },
  {
+  "name": "corridor_qwen3-coder-30b_thon_20261115_151217_sonnet_agent",
+  "claim": "valid",
+  "problem": "corridor",
+  "path": "valid/corridor/corridor_qwen3-coder-30b_thon_20261115_151217_sonnet_agent.lean",
+  "statement_key": "65ca000ec06e",
+  "lines": 203,
+  "proof_lines": 187,
+  "source": "corridor_qwen3-coder-30b_thon_20261115_151217_sonnet_agent",
+  "prover": "sonnet agent",
+  "added": "2026-12-07",
+  "declarations": [
+   {
+    "kind": "def",
+    "name": "Cut",
+    "type": "(p : Params) (v : Vars p) : Prop"
+   },
+   {
+    "kind": "def",
+    "name": "adjR",
+    "type": "(p : Params) (a b : Fin p.n) : Prop"
+   },
+   {
+    "kind": "lemma",
+    "name": "adjR_symm'",
+    "type": "{p : Params} {a b : Fin p.n} (h : adjR p a b) : adjR p b a"
+   },
+   {
+    "kind": "lemma",
+    "name": "arc_adj",
+    "type": "(p : Params) (a : Arc p) : adjR p (tail p a) (head p a)"
+   },
+   {
+    "kind": "def",
+    "name": "Rb",
+    "type": "(p : Params) (v : Vars p) (a b : Fin p.n) : Prop"
+   },
+   {
+    "kind": "lemma",
+    "name": "Rb_symm",
+    "type": "{p : Params} {v : Vars p} : Symmetric (Rb p v)"
+   },
+   {
+    "kind": "lemma",
+    "name": "rtg_symm",
+    "type": "{p : Params} {v : Vars p} {a b : Fin p.n}"
+   },
+   {
+    "kind": "lemma",
+    "name": "x_nn",
+    "type": "{p : Params} {v : Vars p} (h : Feasible p v) (i : Fin p.n)"
+   },
+   {
+    "kind": "lemma",
+    "name": "x_le_one",
+    "type": "{p : Params} {v : Vars p} (h : Feasible p v) (i : Fin p.n)"
+   },
+   {
+    "kind": "lemma",
+    "name": "root_bought",
+    "type": "{p : Params} {v : Vars p} (h : Feasible p v) : v.x (root p) = 1"
+   },
+   {
+    "kind": "lemma",
+    "name": "flow_out",
+    "type": "{p : Params} {v : Vars p} (h : Feasible p v) (a : Arc p)"
+   },
+   {
+    "kind": "lemma",
+    "name": "connected",
+    "type": "{p : Params} {v : Vars p} (h : Feasible p v) (w : Fin p.n)"
+   },
+   {
+    "kind": "lemma",
+    "name": "conn2",
+    "type": "{p : Params} {v : Vars p} (h : Feasible p v) {a b : Fin p.n}"
+   },
+   {
+    "kind": "lemma",
+    "name": "bought_nbr",
+    "type": "{p : Params} {v : Vars p} (h : Feasible p v) {a b : Fin p.n}"
+   },
+   {
+    "kind": "lemma",
+    "name": "reserve_nbr",
+    "type": "{p : Params} {v : Vars p} (h : Feasible p v) (r : Fin p.nR)"
+   },
+   {
+    "kind": "theorem",
+    "name": "cut_valid",
+    "type": ": formulation.ValidCut Cut"
+   }
+  ],
+  "idea": "This hybrid cut combines the connectivity enforcement of Parent 2 (ensuring each reserve has at least one adjacent purchased cell) with the flow conservation strengthening of Parent 1 (adding bounds on flow entering cells). The new cut strengthens the model by ensuring that if a reserve is part of the solution, it must be connected through purchased adjacent cells, while also reinforcing the flow constraints to prevent invalid flow patterns. This maintains validity across all instances while providing better separation power.",
+  "python": "valid/corridor/corridor_qwen3-coder-30b_thon_20261115_151217_sonnet_agent.py",
+  "families": [
+   "neighbour and ring covering",
+   "flow linking"
+  ],
+  "labels": [
+   "neighbour and ring covering",
+   "flow linking"
+  ],
+  "techniques": [
+   "flow on an arc is at most n times x of its tail: if tail unbought, all inflow is zero by arc capacity, so balance forces outflow zero",
+   "flow on an arc is at most n times x of its head, which is the arc capacity constraint directly",
+   "binary x is nonnegative and at most 1, so n*x bounds follow by case split on x=0 or 1",
+   "bought nodes are connected to the root: a bought component not reaching the root would have net inflow requirement with no source",
+   "summing flow balance over a component T not containing the root gives inflow <= outflow, but outflow from T to bought nodes is zero, contradicting card T > 0",
+   "arcs leaving a closed set T into unbought nodes carry zero flow",
+   "any two bought nodes are linked by a path of adjacent bought nodes (ReflTransGen), so a bought node has a bought neighbour when another bought node exists",
+   "two distinct reserves exist, so a reserve has a bought neighbour; one edge term in the sum is at least 1 and other terms are nonnegative (single_le_sum)"
+  ],
+  "summary": "The cut says each reserve node has at least one bought neighbour, and the flow on every arc is at most n times x of both its tail and its head. The proof shows flow is zero out of unbought nodes using balance and arc capacity, derives that all bought nodes are connected to the root by a flow-conservation argument over a minimal unreachable set, then uses connectivity with a second reserve to find a bought neighbour and lower-bounds the edge sum by one term."
+ },
+ {
   "name": "cwlp_muse-spark-1.3-contributor-recall_dindon_20261123_154251_sonnet_agent",
   "claim": "valid",
   "problem": "cwlp",
@@ -2940,6 +3055,616 @@
    "hole-based strip packing cut sum_i x_{a,b,i} ≤ N - width",
    "start/end linking via strip boundary indicators s and t"
   ]
+ },
+ {
+  "name": "imo6_qwen3-coder-30b-recall_baudroie_20261123_201637_sonnet_agent",
+  "claim": "valid",
+  "problem": "imo6",
+  "path": "valid/imo6/imo6_qwen3-coder-30b-recall_baudroie_20261123_201637_sonnet_agent.lean",
+  "statement_key": "6573f41f98cc",
+  "lines": 133,
+  "proof_lines": 121,
+  "source": "imo6_qwen3-coder-30b-recall_baudroie_20261123_201637_sonnet_agent",
+  "prover": "sonnet agent",
+  "added": "2026-12-07",
+  "declarations": [
+   {
+    "kind": "def",
+    "name": "Cut",
+    "type": "(p : Params) (v : Vars p) : Prop"
+   },
+   {
+    "kind": "abbrev",
+    "name": "Str",
+    "type": "(p : Params) : Finset (Fin p.N × Fin p.N)"
+   },
+   {
+    "kind": "lemma",
+    "name": "strle",
+    "type": "{p : Params} {ab : Fin p.N × Fin p.N} (h : ab ∈ Str p) : ab.1 ≤ ab.2"
+   },
+   {
+    "kind": "lemma",
+    "name": "pair_le_sum",
+    "type": "{α : Type*} [DecidableEq α] (s : Finset α) (f : α → ℤ)"
+   },
+   {
+    "kind": "lemma",
+    "name": "exists_one",
+    "type": "{α : Type*} [Fintype α] (f : α → ℤ) (hb : ∀ a, f a = 0 ∨ f a = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "eq_zero_of_one",
+    "type": "{α : Type*} [Fintype α] [DecidableEq α] (f : α → ℤ)"
+   },
+   {
+    "kind": "lemma",
+    "name": "x_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.x a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "s_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.s a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "t_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.t a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "hole_row",
+    "type": "(hf : Feasible p v) (i : Fin p.N) : ∃ j, v.h i j = 1"
+   },
+   {
+    "kind": "lemma",
+    "name": "hole_col_ne",
+    "type": "(hf : Feasible p v) {i i' j : Fin p.N} (h : v.h i' j = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "cov_col",
+    "type": "(hf : Feasible p v) (i j : Fin p.N) (hij : v.h i j = 0)"
+   },
+   {
+    "kind": "lemma",
+    "name": "cov_zero",
+    "type": "(hf : Feasible p v) (i j : Fin p.N) (hij : v.h i j = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "other_strip",
+    "type": "(hf : Feasible p v) {i i' : Fin p.N} (hne : i ≠ i')"
+   },
+   {
+    "kind": "lemma",
+    "name": "mid",
+    "type": "(hf : Feasible p v) (r : ℕ) (hr : r + 1 < p.N) {a b : Fin p.N} (hab : a ≤ b)"
+   },
+   {
+    "kind": "lemma",
+    "name": "start_row",
+    "type": "(hf : Feasible p v) (hN : 2 ≤ p.N) (i : Fin p.N)"
+   },
+   {
+    "kind": "theorem",
+    "name": "cut_valid",
+    "type": ": formulation.ValidCut Cut"
+   }
+  ],
+  "idea": "This cut comes from the fundamental observation that in any valid solution, we must have at least N tiles - one for each row (or equivalently each column) since each row has exactly one uncovered cell (hole), and these holes cannot be covered by the same tile. The constraint ensures that the number of tile starts is at least N, which is a valid lower bound on the optimal solution value.",
+  "python": "valid/imo6/imo6_qwen3-coder-30b-recall_baudroie_20261123_201637_sonnet_agent.py",
+  "families": [
+   "number of strip starts",
+   "strip packing by holes",
+   "row start and end rows"
+  ],
+  "labels": [
+   "number of strip starts",
+   "strip packing by holes",
+   "row start and end rows"
+  ],
+  "techniques": [
+   "each row has exactly one hole (sum of binaries equal to 1 gives a column with hole value 1)",
+   "each column has exactly one hole, so a different row has no hole in that column",
+   "a row without a hole in column j is covered by some strip containing j (nonzero term in a sum of binaries equal to 1)",
+   "a row with a hole in column j has zero cover from every strip containing j",
+   "for any two distinct rows there is a strip covering one row but not the other",
+   "strip coverage changes between consecutive rows, so the strip starts at the lower row (mid-row balance x(r+1) - x(r) - s(r+1) + t(r) = 0 with t nonnegative)",
+   "first row covered by a strip forces a start there via the top-row constraint",
+   "every row has at least one start, and summing over rows (swap of sums) gives at least N starts"
+  ],
+  "summary": "The cut says the total number of tile starts, summed over all strips a ≤ b and all rows, is at least N. The proof shows every row i has at least one start: it picks a neighboring row whose hole column differs, finds a strip covering row i but not that neighbor (using hole and cover constraints), then uses the top-row or mid-row balance constraint to force a start in row i, and finally swaps sums to add up N rows."
+ },
+ {
+  "name": "imo6_qwen3-coder-30b-sample_barbeau_20261123_200453_sonnet_agent",
+  "claim": "valid",
+  "problem": "imo6",
+  "path": "valid/imo6/imo6_qwen3-coder-30b-sample_barbeau_20261123_200453_sonnet_agent.lean",
+  "statement_key": "ce6521d502e5",
+  "lines": 133,
+  "proof_lines": 121,
+  "source": "imo6_qwen3-coder-30b-sample_barbeau_20261123_200453_sonnet_agent",
+  "prover": "sonnet agent",
+  "added": "2026-12-07",
+  "declarations": [
+   {
+    "kind": "def",
+    "name": "Cut",
+    "type": "(p : Params) (v : Vars p) : Prop"
+   },
+   {
+    "kind": "abbrev",
+    "name": "Str",
+    "type": "(p : Params) : Finset (Fin p.N × Fin p.N)"
+   },
+   {
+    "kind": "lemma",
+    "name": "strle",
+    "type": "{p : Params} {ab : Fin p.N × Fin p.N} (h : ab ∈ Str p) : ab.1 ≤ ab.2"
+   },
+   {
+    "kind": "lemma",
+    "name": "pair_le_sum",
+    "type": "{α : Type*} [DecidableEq α] (s : Finset α) (f : α → ℤ)"
+   },
+   {
+    "kind": "lemma",
+    "name": "exists_one",
+    "type": "{α : Type*} [Fintype α] (f : α → ℤ) (hb : ∀ a, f a = 0 ∨ f a = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "eq_zero_of_one",
+    "type": "{α : Type*} [Fintype α] [DecidableEq α] (f : α → ℤ)"
+   },
+   {
+    "kind": "lemma",
+    "name": "x_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.x a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "s_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.s a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "t_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.t a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "hole_row",
+    "type": "(hf : Feasible p v) (i : Fin p.N) : ∃ j, v.h i j = 1"
+   },
+   {
+    "kind": "lemma",
+    "name": "hole_col_ne",
+    "type": "(hf : Feasible p v) {i i' j : Fin p.N} (h : v.h i' j = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "cov_col",
+    "type": "(hf : Feasible p v) (i j : Fin p.N) (hij : v.h i j = 0)"
+   },
+   {
+    "kind": "lemma",
+    "name": "cov_zero",
+    "type": "(hf : Feasible p v) (i j : Fin p.N) (hij : v.h i j = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "other_strip",
+    "type": "(hf : Feasible p v) {i i' : Fin p.N} (hne : i ≠ i')"
+   },
+   {
+    "kind": "lemma",
+    "name": "mid",
+    "type": "(hf : Feasible p v) (r : ℕ) (hr : r + 1 < p.N) {a b : Fin p.N} (hab : a ≤ b)"
+   },
+   {
+    "kind": "lemma",
+    "name": "start_row",
+    "type": "(hf : Feasible p v) (hN : 2 ≤ p.N) (i : Fin p.N)"
+   },
+   {
+    "kind": "theorem",
+    "name": "cut_valid",
+    "type": ": formulation.ValidCut Cut"
+   }
+  ],
+  "idea": "The cut I proposed uses the variable `s` which is not directly accessible in the global scope. I need to use the model's stored variables correctly. Looking at the model structure, I should use `m._s` to access the s variables. A better approach is to add a valid lower bound on the number of tiles needed. Since each row has exactly one hole and each column has exactly one hole, and we want to minimize the number of tiles, we can derive that at least N tiles are required (one tile per row or column). However, since this might be too weak, I'll instead use a more sophisticated cut based on the relationship between holes and tiles: if we have N rows and each row has one hole, then in an optimal solution, we must place tiles such that they cover all cells except for the N holes. The key insight is that any valid tiling must use at least as many tiles as the number of rows (or columns) due to the structural constraints, so I'll add a cut stating that the total number of tile starts (which equals the number of tiles) is at least N.",
+  "python": "valid/imo6/imo6_qwen3-coder-30b-sample_barbeau_20261123_200453_sonnet_agent.py",
+  "families": [
+   "number of strip starts",
+   "strip packing by holes",
+   "row start and end rows"
+  ],
+  "labels": [
+   "number of strip starts",
+   "strip packing by holes",
+   "row start and end rows"
+  ],
+  "techniques": [
+   "a sum of binaries equal to 1 has some term equal to 1 (hole in each row)",
+   "a column hole equal to 1 forces the other rows' holes in that column to 0",
+   "hole-cover equation: the hole indicator plus the sum of strips covering the column equals 1",
+   "a hole at (i',j) forces all strips covering column j in row i' to be zero",
+   "another row i has a hole-free column, so some strip covers it with x = 1 while x = 0 in row i'",
+   "a strip with x=1 in row i and x=0 in row i-1 must start in row i (via the middle-row balance x_{i+1} - x_i - s_{i+1} + t_i = 0 and t >= 0)",
+   "top row: a strip covering the first row must start there",
+   "each row has at least one start, and summing over N rows gives at least N starts via sum swap (Finset.sum_comm)"
+  ],
+  "summary": "The cut states that the total number of strip starts s over all strips (a,b) with a<=b and all rows is at least N. The proof shows each row has at least one start: it uses the hole constraints to find a strip covering a row but not the previous one, applies the flow balance with nonnegative t (or the top-row constraint for row 0) to get s=1, then sums the per-row bounds over N rows after swapping the sums and casts to the reals."
+ },
+ {
+  "name": "imo6_qwen3-coder-30b-sample_gardon_20261123_200457_sonnet_agent",
+  "claim": "valid",
+  "problem": "imo6",
+  "path": "valid/imo6/imo6_qwen3-coder-30b-sample_gardon_20261123_200457_sonnet_agent.lean",
+  "statement_key": "937651e26fb3",
+  "lines": 133,
+  "proof_lines": 121,
+  "source": "imo6_qwen3-coder-30b-sample_gardon_20261123_200457_sonnet_agent",
+  "prover": "sonnet agent",
+  "added": "2026-12-07",
+  "declarations": [
+   {
+    "kind": "def",
+    "name": "Cut",
+    "type": "(p : Params) (v : Vars p) : Prop"
+   },
+   {
+    "kind": "abbrev",
+    "name": "Str",
+    "type": "(p : Params) : Finset (Fin p.N × Fin p.N)"
+   },
+   {
+    "kind": "lemma",
+    "name": "strle",
+    "type": "{p : Params} {ab : Fin p.N × Fin p.N} (h : ab ∈ Str p) : ab.1 ≤ ab.2"
+   },
+   {
+    "kind": "lemma",
+    "name": "pair_le_sum",
+    "type": "{α : Type*} [DecidableEq α] (s : Finset α) (f : α → ℤ)"
+   },
+   {
+    "kind": "lemma",
+    "name": "exists_one",
+    "type": "{α : Type*} [Fintype α] (f : α → ℤ) (hb : ∀ a, f a = 0 ∨ f a = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "eq_zero_of_one",
+    "type": "{α : Type*} [Fintype α] [DecidableEq α] (f : α → ℤ)"
+   },
+   {
+    "kind": "lemma",
+    "name": "x_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.x a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "s_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.s a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "t_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.t a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "hole_row",
+    "type": "(hf : Feasible p v) (i : Fin p.N) : ∃ j, v.h i j = 1"
+   },
+   {
+    "kind": "lemma",
+    "name": "hole_col_ne",
+    "type": "(hf : Feasible p v) {i i' j : Fin p.N} (h : v.h i' j = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "cov_col",
+    "type": "(hf : Feasible p v) (i j : Fin p.N) (hij : v.h i j = 0)"
+   },
+   {
+    "kind": "lemma",
+    "name": "cov_zero",
+    "type": "(hf : Feasible p v) (i j : Fin p.N) (hij : v.h i j = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "other_strip",
+    "type": "(hf : Feasible p v) {i i' : Fin p.N} (hne : i ≠ i')"
+   },
+   {
+    "kind": "lemma",
+    "name": "mid",
+    "type": "(hf : Feasible p v) (r : ℕ) (hr : r + 1 < p.N) {a b : Fin p.N} (hab : a ≤ b)"
+   },
+   {
+    "kind": "lemma",
+    "name": "start_row",
+    "type": "(hf : Feasible p v) (hN : 2 ≤ p.N) (i : Fin p.N)"
+   },
+   {
+    "kind": "theorem",
+    "name": "cut_valid",
+    "type": ": formulation.ValidCut Cut"
+   }
+  ],
+  "idea": "The error occurred because I tried to use `s.sum()` directly, but `s` is a tupledict that needs to be accessed properly. Looking at the model structure, `s` is defined as `m.addVars(keys, vtype=GRB.BINARY, name=\"s\")` where keys = [(a, b, i) for (a, b) in I for i in rows]. The correct way to sum over all s variables is using `gp.quicksum(s[a,b,i] for (a,b,i) in s.keys())`. However, a better approach is to add a valid constraint that relates the number of tiles to the problem structure. Since each row must have exactly one hole and we want to minimize tiles, a tighter bound can be obtained by recognizing that we need at least N tiles (one per row). But since this is already implied by the model's structure, I'll instead add a valid cut based on the relationship between holes and tile placements.",
+  "python": "valid/imo6/imo6_qwen3-coder-30b-sample_gardon_20261123_200457_sonnet_agent.py",
+  "families": [
+   "number of strip starts",
+   "row start and end rows",
+   "strip packing by holes"
+  ],
+  "labels": [
+   "number of strip starts",
+   "row start and end rows",
+   "strip packing by holes"
+  ],
+  "techniques": [
+   "a binary row sum equal to 1 has exactly one nonzero term",
+   "each row has exactly one hole and each column has exactly one hole",
+   "two distinct rows have different hole columns, so a column covered in one row is a hole in the other",
+   "a covered cell is covered by exactly one strip with x = 1 in that row",
+   "a strip with x = 1 in row i and x = 0 in an adjacent row must start in row i",
+   "the middle-row balance x(r+1) - x(r) - s(r+1) + t(r) = 0 with t >= 0 forces s = 1",
+   "the top row start constraint gives s = 1 in the first row",
+   "a single nonnegative term is at most the sum, so each row has at least one start"
+  ],
+  "summary": "The cut says the total number of tile starts over all strips a ≤ b and rows i is at least N. The proof shows that every row i has at least one strip starting there: the hole structure gives a strip covering row i but not the neighbouring row, the first-row or middle-row balance constraint turns this into s = 1, and summing over the N rows gives the bound."
+ },
+ {
+  "name": "imo6_qwen3-coder-30b_anguille_20261123_200450_sonnet_agent",
+  "claim": "valid",
+  "problem": "imo6",
+  "path": "valid/imo6/imo6_qwen3-coder-30b_anguille_20261123_200450_sonnet_agent.lean",
+  "statement_key": "b4d7063b11df",
+  "lines": 133,
+  "proof_lines": 121,
+  "source": "imo6_qwen3-coder-30b_anguille_20261123_200450_sonnet_agent",
+  "prover": "sonnet agent",
+  "added": "2026-12-07",
+  "declarations": [
+   {
+    "kind": "def",
+    "name": "Cut",
+    "type": "(p : Params) (v : Vars p) : Prop"
+   },
+   {
+    "kind": "abbrev",
+    "name": "Str",
+    "type": "(p : Params) : Finset (Fin p.N × Fin p.N)"
+   },
+   {
+    "kind": "lemma",
+    "name": "strle",
+    "type": "{p : Params} {ab : Fin p.N × Fin p.N} (h : ab ∈ Str p) : ab.1 ≤ ab.2"
+   },
+   {
+    "kind": "lemma",
+    "name": "pair_le_sum",
+    "type": "{α : Type*} [DecidableEq α] (s : Finset α) (f : α → ℤ)"
+   },
+   {
+    "kind": "lemma",
+    "name": "exists_one",
+    "type": "{α : Type*} [Fintype α] (f : α → ℤ) (hb : ∀ a, f a = 0 ∨ f a = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "eq_zero_of_one",
+    "type": "{α : Type*} [Fintype α] [DecidableEq α] (f : α → ℤ)"
+   },
+   {
+    "kind": "lemma",
+    "name": "x_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.x a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "s_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.s a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "t_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.t a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "hole_row",
+    "type": "(hf : Feasible p v) (i : Fin p.N) : ∃ j, v.h i j = 1"
+   },
+   {
+    "kind": "lemma",
+    "name": "hole_col_ne",
+    "type": "(hf : Feasible p v) {i i' j : Fin p.N} (h : v.h i' j = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "cov_col",
+    "type": "(hf : Feasible p v) (i j : Fin p.N) (hij : v.h i j = 0)"
+   },
+   {
+    "kind": "lemma",
+    "name": "cov_zero",
+    "type": "(hf : Feasible p v) (i j : Fin p.N) (hij : v.h i j = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "other_strip",
+    "type": "(hf : Feasible p v) {i i' : Fin p.N} (hne : i ≠ i')"
+   },
+   {
+    "kind": "lemma",
+    "name": "mid",
+    "type": "(hf : Feasible p v) (r : ℕ) (hr : r + 1 < p.N) {a b : Fin p.N} (hab : a ≤ b)"
+   },
+   {
+    "kind": "lemma",
+    "name": "start_row",
+    "type": "(hf : Feasible p v) (hN : 2 ≤ p.N) (i : Fin p.N)"
+   },
+   {
+    "kind": "theorem",
+    "name": "cut_valid",
+    "type": ": formulation.ValidCut Cut"
+   }
+  ],
+  "idea": "This cut is based on the fundamental property that each row must have exactly one hole and each column must have exactly one hole. Since every tile that covers a cell in a row must start somewhere in that row, and we know that each row has exactly one hole, we can create a constraint that relates the number of tile starts to the number of holes in each row. Specifically, for any valid solution, if we consider the holes in each row, there must be at least one tile start per row (since each row needs to be covered by tiles except for its hole). This constraint is valid because even when holes are positioned optimally, every row still requires at least one tile to cover it.",
+  "python": "valid/imo6/imo6_qwen3-coder-30b_anguille_20261123_200450_sonnet_agent.py",
+  "families": [
+   "number of strip starts",
+   "strip packing by holes",
+   "row start and end rows"
+  ],
+  "labels": [
+   "number of strip starts",
+   "strip packing by holes",
+   "row start and end rows"
+  ],
+  "techniques": [
+   "a sum of binaries equal to 1 has exactly one nonzero term (hole row/column exists)",
+   "two distinct indices in a nonnegative sum give pair sum at most total",
+   "each hole column excludes other rows' holes, so a different row has hole 0 in that column",
+   "covering constraint with hole 0 forces some strip with x=1 covering that column",
+   "covering constraint with hole 1 forces all covering strips to have x=0 in that row",
+   "for two distinct rows there is a strip with x=1 in one row and x=0 in the other",
+   "adjacent-row balance x[r+1] - x[r] - s[r+1] + t[r] = 0 with t nonnegative forces s=1 at row r+1 when x jumps 0 to 1",
+   "top row start constraint gives s=1 in the first row when x=1"
+  ],
+  "summary": "The cut says the total number of tile starts over all strips a ≤ b and all rows is at least N, i.e. every row has at least one strip starting there. The proof shows that for each row i, the hole structure yields a strip covering row i but not the adjacent row above (or, for the first row, the top constraint applies), so the balance equation forces a start s=1 in row i; summing over rows after exchanging the sums gives at least N, and the result is cast from ℤ to ℝ."
+ },
+ {
+  "name": "imo6_qwen3-coder-30b_piranha_20261113_224051_sonnet_agent",
+  "claim": "valid",
+  "problem": "imo6",
+  "path": "valid/imo6/imo6_qwen3-coder-30b_piranha_20261113_224051_sonnet_agent.lean",
+  "statement_key": "785126be2de5",
+  "lines": 133,
+  "proof_lines": 121,
+  "source": "imo6_qwen3-coder-30b_piranha_20261113_224051_sonnet_agent",
+  "prover": "sonnet agent",
+  "added": "2026-12-07",
+  "declarations": [
+   {
+    "kind": "def",
+    "name": "Cut",
+    "type": "(p : Params) (v : Vars p) : Prop"
+   },
+   {
+    "kind": "abbrev",
+    "name": "Str",
+    "type": "(p : Params) : Finset (Fin p.N × Fin p.N)"
+   },
+   {
+    "kind": "lemma",
+    "name": "strle",
+    "type": "{p : Params} {ab : Fin p.N × Fin p.N} (h : ab ∈ Str p) : ab.1 ≤ ab.2"
+   },
+   {
+    "kind": "lemma",
+    "name": "pair_le_sum",
+    "type": "{α : Type*} [DecidableEq α] (s : Finset α) (f : α → ℤ)"
+   },
+   {
+    "kind": "lemma",
+    "name": "exists_one",
+    "type": "{α : Type*} [Fintype α] (f : α → ℤ) (hb : ∀ a, f a = 0 ∨ f a = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "eq_zero_of_one",
+    "type": "{α : Type*} [Fintype α] [DecidableEq α] (f : α → ℤ)"
+   },
+   {
+    "kind": "lemma",
+    "name": "x_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.x a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "s_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.s a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "t_nn",
+    "type": "(hf : Feasible p v) (a b i : Fin p.N) (hab : a ≤ b) : 0 ≤ v.t a b i"
+   },
+   {
+    "kind": "lemma",
+    "name": "hole_row",
+    "type": "(hf : Feasible p v) (i : Fin p.N) : ∃ j, v.h i j = 1"
+   },
+   {
+    "kind": "lemma",
+    "name": "hole_col_ne",
+    "type": "(hf : Feasible p v) {i i' j : Fin p.N} (h : v.h i' j = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "cov_col",
+    "type": "(hf : Feasible p v) (i j : Fin p.N) (hij : v.h i j = 0)"
+   },
+   {
+    "kind": "lemma",
+    "name": "cov_zero",
+    "type": "(hf : Feasible p v) (i j : Fin p.N) (hij : v.h i j = 1)"
+   },
+   {
+    "kind": "lemma",
+    "name": "other_strip",
+    "type": "(hf : Feasible p v) {i i' : Fin p.N} (hne : i ≠ i')"
+   },
+   {
+    "kind": "lemma",
+    "name": "mid",
+    "type": "(hf : Feasible p v) (r : ℕ) (hr : r + 1 < p.N) {a b : Fin p.N} (hab : a ≤ b)"
+   },
+   {
+    "kind": "lemma",
+    "name": "start_row",
+    "type": "(hf : Feasible p v) (hN : 2 ≤ p.N) (i : Fin p.N)"
+   },
+   {
+    "kind": "theorem",
+    "name": "cut_valid",
+    "type": ": formulation.ValidCut Cut"
+   }
+  ],
+  "idea": "Consider the total number of \"hole\" constraints that must be satisfied. Since each row has exactly one hole and each column has exactly one hole, we have N + N = 2N constraints. However, we can derive a valid inequality by focusing on the fact that every tile placement affects multiple holes simultaneously. Specifically, if we sum up all the variables representing tiles covering cells in the grid, this sum is directly related to the number of holes and must satisfy certain bounds. A simpler valid approach: since each row has exactly one hole and there are N rows, and similarly for columns, we can create a constraint based on the total number of tile start variables being at least N.",
+  "python": "valid/imo6/imo6_qwen3-coder-30b_piranha_20261113_224051_sonnet_agent.py",
+  "families": [
+   "number of strip starts",
+   "row start and end rows",
+   "strip packing by holes"
+  ],
+  "labels": [
+   "number of strip starts",
+   "row start and end rows",
+   "strip packing by holes"
+  ],
+  "techniques": [
+   "sum of binaries equal to 1 has one nonzero term",
+   "each row has exactly one hole and each column has exactly one hole",
+   "a hole in a column forces every covering strip variable x to be zero in that column",
+   "a row without a hole in a column is covered by a strip containing that column",
+   "two distinct rows differ in strip coverage, so some strip covers row i but not its neighbor",
+   "mid-row balance x(r+1) - x(r) - s(r+1) + t(r) = 0 with t nonnegative forces a start when coverage rises",
+   "first row covered by a strip forces a start by the top constraint",
+   "a single nonnegative term is at most the sum, giving at least one start per row"
+  ],
+  "summary": "The cut states that the total number of tile starts over all strips a ≤ b and all rows is at least N. The proof shows every row i has at least one start: it finds a strip covering row i but not an adjacent row (using the hole permutation structure and column coverage), then uses the mid-row balance equation or the top constraint to get s = 1 for that strip at row i, and finally sums over rows after swapping the sums and casts to reals."
  },
  {
   "name": "jssp_muse-spark-1.3-contributor-recall_kamiche_20261123_154250_sonnet_agent",

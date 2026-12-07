@@ -113,6 +113,8 @@ def corridor_assumptions(args: Args) -> List[str]:
         broken.append("hn2: fewer than two cells")
     if not args["reserves"] or any(not (0 <= r < n) for r in args["reserves"]):
         broken.append("hnR: no reserve, or a reserve is not a cell")
+    if len(set(args["reserves"])) < 2:
+        broken.append("hR2: fewer than two different reserves (nothing to connect)")
     if any(i == j for (i, j) in args["edges"]):
         broken.append("hloop: an edge is a loop")
     if len({frozenset(e) for e in args["edges"]}) != len(args["edges"]):

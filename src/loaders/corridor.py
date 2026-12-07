@@ -74,8 +74,11 @@ class LoaderCorridor(Loader):
         n_reserves - 2 other random cells; every other cell with a cost uniform on 1..COST_MAX
         (reserves cost 0) and every cell with a utility uniform on 1..UTILITY_MAX; the budget a
         fraction of the total cost drawn from BUDGET_FRACTIONS. Our own random generator: the same
-        distribution, not the same lattices. Names are "corridor_s<seed>_<idx>_o<order>_b<budget %>".
+        distribution, not the same lattices. At least two different reserves, so order >= 2, as the
+        Lean model assumes (hR2, hn2 in lean/EvoCut/Problems/Corridor.lean). Names are "corridor_s<seed>_<idx>_o<order>_b<budget %>".
         """
+        if min_order < 2 or not 2 <= n_reserves <= min_order ** 2:
+            raise ValueError(f"a corridor needs at least two different reserves: order {min_order}, {n_reserves} reserves")
         if seed is None:
             seed = random.randrange(MAX_INSTANCE_SEED)
         rng: random.Random = random.Random(seed)  # local RNG: does not touch the global one

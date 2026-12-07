@@ -43,3 +43,11 @@ def test_broken_assumptions_are_named() -> None:
     report = broken_assumptions(tsp, [{"name": "small", "args": {"n": 2, "c": {}}},
                                       {"name": "fine", "args": {"n": 4, "c": {}}}])
     assert list(report) == ["small"]
+
+
+def test_corridor_and_imo6_reject_instances_with_nothing_to_solve() -> None:
+    """7 Dec 2026 (user): one reserve connects nothing, a 1 x 1 grid has nothing to tile."""
+    one = {"nodes": [0, 1], "edges": [(0, 1)], "reserves": [0, 0], "cost": {0: 0, 1: 1}, "utility": {0: 1, 1: 1}, "budget": 1}
+    assert [b.split(":")[0] for b in LEAN_PROBLEMS["corridor"].assumptions(one)] == ["hR2"]
+    assert LEAN_PROBLEMS["corridor"].assumptions({**one, "reserves": [0, 1]}) == []
+    assert [b.split(":")[0] for b in LEAN_PROBLEMS["imo6"].assumptions({"N": 1})] == ["hN2"]

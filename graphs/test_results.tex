@@ -2,7 +2,7 @@
 \begin{table}[t]
 \centering
 \small
-\caption{Test score of the best cut found by each search, with the same LLM and the same number of LLM calls. GA: the genetic algorithm. No GA: independent requests for one good cut, with the problem named or hidden. Recall: requests for the best cuts known in the literature (24 calls). Seed cut: the hand-written cut every search starts from. Score on 5 unseen test seeds, higher is better; default Gurobi scores 10. Mean $\pm$ standard deviation over runs, number of runs in brackets; best search in bold. $^\dagger$: at least one run's winner is not valid (a feasible point it removes was found) and kept the optimum on every tiny instance tested (safety tested, not proved). $^\ddagger$: at least one run's winner is refuted (it removes every optimum of a tiny instance); its score stands until the run is re-scored with its best unrefuted cut.}
+\caption{Test score of the best cut found by each search, with the same LLM and the same number of LLM calls. GA: the genetic algorithm. No GA: independent requests for one good cut, with the problem named or hidden. Recall: requests for the best cuts known in the literature (24 calls). Seed cut: the hand-written cut every search starts from. Score: mean over 5 Gurobi seeds of $10\exp(-\mathrm{mean}_i\,(g_i^{\mathrm{cut}}-g_i^{\mathrm{base}})/g_i^{\mathrm{base}})$, $g_i$ the gap after 10 work units on instance $i$ of 8 instances never seen during the search; default Gurobi scores 10, higher is better. Mean $\pm$ standard deviation over runs, number of runs in brackets; best search in bold. $^\dagger$: at least one run's winner is not valid (a feasible point it removes was found) and kept the optimum on every tiny instance tested (safety tested, not proved). $^\ddagger$ (ERROR): at least one run's winner is refuted (it removes every optimum of a checked instance); its score stands until the run is re-scored with its best unrefuted cut.}
 \label{tab:ga-vs-controls}
 \begin{tabular}{@{}l c l cccc@{}}
 \toprule
@@ -37,7 +37,7 @@ Problem & Seed cut & LLM & GA & No GA & No GA, name hidden & Recall \\
 \begin{table}[t]
 \centering
 \small
-\caption{Test score of the best cut found by the GA, per problem and LLM (20 generations of 8 cuts). Seed cut: the hand-written cut the GA starts from. Score on 5 unseen test seeds, higher is better; default Gurobi scores 10. Mean $\pm$ standard deviation over runs, number of runs in brackets; best LLM in bold. $^\dagger$: at least one run's winner is not valid (a feasible point it removes was found) and kept the optimum on every tiny instance tested (safety tested, not proved). $^\ddagger$: at least one run's winner is refuted (it removes every optimum of a tiny instance); its score stands until the run is re-scored with its best unrefuted cut.}
+\caption{Test score of the best cut found by the GA, per problem and LLM (20 generations of 8 cuts). Seed cut: the hand-written cut the GA starts from. Score: mean over 5 Gurobi seeds of $10\exp(-\mathrm{mean}_i\,(g_i^{\mathrm{cut}}-g_i^{\mathrm{base}})/g_i^{\mathrm{base}})$, $g_i$ the gap after 10 work units on instance $i$ of 8 instances never seen during the search; default Gurobi scores 10, higher is better. Mean $\pm$ standard deviation over runs, number of runs in brackets; best LLM in bold. $^\dagger$: at least one run's winner is not valid (a feasible point it removes was found) and kept the optimum on every tiny instance tested (safety tested, not proved). $^\ddagger$ (ERROR): at least one run's winner is refuted (it removes every optimum of a checked instance); its score stands until the run is re-scored with its best unrefuted cut.}
 \label{tab:ga-per-problem}
 \begin{tabular}{@{}l c cccc@{}}
 \toprule
@@ -96,6 +96,26 @@ Problem & LLM & Control & GA $-$ control & 95\% interval & $p$ & Runs \\
  & Sonnet 5.5 & Recall & $+0.0$ & $[+0.0, +0.0]$ & -- & 1 / 1 \\
  & qwen3-coder 30B & No GA & $+0.0$ & $[+0.0, +0.0]$ & -- & 2 / 2 \\
  &  & Recall & $+0.0$ & $[+0.0, +0.0]$ & -- & 2 / 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Refuted cuts per LLM. Refuted: the cut removes every optimal solution of a checked instance. Winners: the best cut of every finished run. Stored cuts: every distinct cut the searches kept. New errors: share refuted among the cuts with no refuted parent, so an error the GA copies counts once.}
+\label{tab:refuted-by-model}
+\begin{tabular}{@{}l r r r@{}}
+\toprule
+LLM & Winners refuted & Stored cuts refuted & New errors \\
+\midrule
+qwen3-coder 30B & 12 of 86 (14.0\%) & 340 of 2{,}870 (11.8\%) & 2.4\% \\
+Muse & 1 of 33 (3.0\%) & 60 of 2{,}196 (2.7\%) & 2.1\% \\
+Sonnet 5.5 & 0 of 23 (0.0\%) & 10 of 2{,}401 (0.4\%) & 0.3\% \\
+Opus 5.5 & 0 of 1 (0.0\%) & 0 of 148 (0.0\%) & 0.0\% \\
+qwen2.5-coder 14B & 0 of 4 (0.0\%) & -- & -- \\
+\midrule
+All & 13 of 147 (8.8\%) & 410 of 7{,}615 (5.4\%) & 1.6\% \\
 \bottomrule
 \end{tabular}
 \end{table}

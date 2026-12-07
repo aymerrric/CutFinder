@@ -305,6 +305,8 @@ CORRIDOR_ORDERS: List[int] = [3, 4, 5, 6, 7, 8]
 
 def _corridor(name: str, note: str, n: int, edges: List[Tuple[int, int]], reserves: List[int],
               cost: List[int], utility: List[int], budget: float) -> Instance:
+    if len(set(reserves)) < 2:
+        raise ValueError(f"{name}: a corridor needs at least two different reserves (hR2 of the Lean model)")
     return {"name": name, "note": note, "args": {
         "nodes": list(range(n)), "edges": edges, "reserves": reserves, "budget": budget,
         "cost": {i: cost[i] for i in range(n)}, "utility": {i: utility[i] for i in range(n)}}}

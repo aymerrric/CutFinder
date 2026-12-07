@@ -1,3 +1,5 @@
+import pytest
+
 from loaders.corridor import BUDGET_FRACTIONS, COST_MAX, UTILITY_MAX, LoaderCorridor, connectable, lattice
 
 
@@ -32,3 +34,12 @@ def test_connectable() -> None:
     assert connectable(**path, budget=9) and not connectable(**path, budget=8.9)
     split = dict(path, edges=[(0, 1), (2, 3)])
     assert not connectable(**split, budget=100)  # no path at all
+
+
+def test_a_corridor_needs_two_different_reserves() -> None:
+    for sizes in ({"min_order": 1, "max_order": 1}, {"min_order": 4, "max_order": 4, "n_reserves": 1},
+                  {"min_order": 2, "max_order": 2, "n_reserves": 5}):
+        with pytest.raises(ValueError, match="two different reserves"):
+            LoaderCorridor().generate(1, seed=0, **sizes)
+    for inst in LoaderCorridor().generate(20, seed=0, min_order=2, max_order=3, n_reserves=2):
+        assert len(set(inst["args"]["reserves"])) == 2
