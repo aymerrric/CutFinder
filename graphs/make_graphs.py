@@ -22,7 +22,10 @@ import os
 import math
 import random
 import statistics
+import sys
 from typing import Dict, List, Optional, Tuple
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))  # proving/
 
 import matplotlib
 
@@ -37,6 +40,7 @@ RUNS = os.path.join(HERE, "..", "runs")
 LLMS = {
     "muse-spark-1.3-contributor": ("Muse", "#2a78d6"),
     "sonnet": ("Sonnet 5.5", "#eb6834"),
+    "opus": ("Opus 5.5", "#8a5cd1"),
     "qwen3-coder:30b": ("qwen3-coder 30B", "#1baf7a"),
     "qwen2.5-coder:14b": ("qwen2.5-coder 14B", "#eda100"),
     "gemini-3.6-flash": ("Gemini 3.6 Flash", "#e87ba4"),
@@ -137,6 +141,7 @@ def call_trace(run: str, seed: float) -> List[float]:
 def load_conditions() -> List[Dict]:
     """Finished runs of every search mode, with the best fitness found after each LLM call."""
     runs = []
+    verdicts = winner_verdicts()
     for status_file in sorted(glob.glob(os.path.join(RUNS, "*", "status.json"))):
         run = os.path.dirname(status_file)
         if "invalid" in run:
@@ -159,8 +164,50 @@ def load_conditions() -> List[Dict]:
             continue
         runs.append({"run": os.path.basename(run), "problem": arguments["problem_name"],
                      "llm": arguments["model_name"], "condition": condition(arguments),
-                     "seed": seed, "trace": trace, "test": test_score(run), "seed_test": named_score(run, "seed")})
+                     "seed": seed, "trace": trace, "test": test_score(run), "seed_test": named_score(run, "seed"),
+                     "verdict": verdicts.get(os.path.basename(run))})
     return runs
+
+
+def agent_refutes(entry: Dict) -> bool:
+    """Did the counterexample agent refute this winner (lean.json), on an instance that is not degenerate?"""
+    from proving.counterexample import degenerate
+    cex = entry.get("cex") or {}
+    return cex.get("verdict") == "REFUTED" and not degenerate(cex, entry.get("problem", ""))
+
+
+def winner_verdicts() -> Dict[str, str]:
+    """run -> counterexample verdict of its winner (R6: runs/falsify/r6_*.jsonl, lines "<run>:best";
+    a later file or line wins). Missing = not checked yet."""
+    out: Dict[str, str] = {}
+    for path in sorted(glob.glob(os.path.join(RUNS, "falsify", "r6_*.jsonl"))):
+        with open(path) as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                run, _, which = row.get("cut", "").rpartition(":")
+                if which == "best" and run:
+                    out[run] = row.get("verdict")
+    # The end-of-run check (src/prove_runs.py, 30 Nov): its counterexample searches, the agent's
+    # included (checked by Gurobi), may find a stronger verdict than the R6 pass.
+    rank = {None: 0, "NO_COUNTEREXAMPLE": 0, "SAFE_NOT_VALID": 1, "REFUTED": 2}
+    for path in glob.glob(os.path.join(RUNS, "*", "lean.json")):
+        try:
+            entry = json.load(open(path))
+        except (OSError, ValueError):
+            continue
+        run = os.path.basename(os.path.dirname(path))
+        for verdict in (entry.get("falsify"), agent_refutes(entry) and "REFUTED"):
+            if verdict in rank and rank[verdict] > rank.get(out.get(run), 0):
+                out[run] = verdict
+    return out
+
+
+# Marks in the test tables (user, 29 Nov): safe-but-not-valid winners count in the tables, marked;
+# a refuted winner is marked until its run is re-scored with its best unrefuted cut.
+VERDICT_MARKS: Dict[str, str] = {"SAFE_NOT_VALID": "\\dagger", "REFUTED": "\\ddagger"}
 
 
 def named_score(run: str, name: str) -> Optional[float]:
@@ -251,22 +298,37 @@ def p_text(p: float) -> str:
     return "$<0.001$" if p < 0.001 else f"{p:.3f}" if p < 0.01 else f"{p:.2f}"
 
 
-def cell(scores: List[float], bold: bool = False) -> str:
-    """mean +- standard deviation over runs, the number of runs in small type."""
+def cell(scores: List[float], bold: bool = False, marks: str = "") -> str:
+    """mean +- standard deviation over runs, the number of runs in small type, then the R6 marks."""
     if not scores:
         return "--"
     mean = f"{statistics.mean(scores):.1f}"
     if bold:
         mean = f"\\mathbf{{{mean}}}"
     spread = f" \\pm {statistics.stdev(scores):.1f}" if len(scores) > 1 else ""
-    return f"${mean}{spread}$\\,{{\\scriptsize({len(scores)})}}"
+    return f"${mean}{spread}$\\,{{\\scriptsize({len(scores)})}}" + (f"$^{{{marks}}}$" if marks else "")
+
+
+def marks_of(group: List[Dict]) -> str:
+    """\\dagger if a run of the cell has a safe-but-not-valid winner, \\ddagger if one is refuted."""
+    found = {r.get("verdict") for r in group}
+    return "".join(mark for verdict, mark in VERDICT_MARKS.items() if verdict in found)
+
+
+MARKS_NOTE: str = ("$^\\dagger$: at least one run's winner is not valid (a feasible point it removes was "
+                   "found) and kept the optimum on every tiny instance tested (safety tested, not proved). "
+                   "$^\\ddagger$: at least one run's winner is refuted (it removes every optimum of a "
+                   "tiny instance); its score stands until the run is re-scored with its best unrefuted cut.")
 
 
 def test_table(runs: List[Dict]) -> None:
     """Three booktabs tables for the paper (test_results.tex) and a compiled preview (test_results.pdf)."""
-    def scores(problem: str, llm: str, mode: str) -> List[float]:
-        return [r["test"] for r in runs if (r["problem"], r["llm"], r["condition"]) == (problem, llm, mode)
+    def group(problem: str, llm: str, mode: str) -> List[Dict]:
+        return [r for r in runs if (r["problem"], r["llm"], r["condition"]) == (problem, llm, mode)
                 and r["test"] is not None]
+
+    def scores(problem: str, llm: str, mode: str) -> List[float]:
+        return [r["test"] for r in group(problem, llm, mode)]
 
     def seed(problem: str) -> str:
         values = [r["seed_test"] for r in runs if r["problem"] == problem and r["seed_test"] is not None]
@@ -283,7 +345,8 @@ def test_table(runs: List[Dict]) -> None:
         for k, llm in enumerate(llms):
             values = {m: scores(problem, llm, m) for m in modes}
             best = max((statistics.mean(v) for v in values.values() if v), default=None)
-            cells = [cell(values[m], bool(values[m]) and statistics.mean(values[m]) == best) for m in modes]
+            cells = [cell(values[m], bool(values[m]) and statistics.mean(values[m]) == best,
+                          marks_of(group(problem, llm, m))) for m in modes]
             name = f"\\multirow{{{len(llms)}}}{{*}}{{{PROBLEMS[problem]}}}" if k == 0 else ""
             first = f"\\multirow{{{len(llms)}}}{{*}}{{{seed(problem)}}}" if k == 0 else ""
             rows.append(f"{name} & {first} & {LLMS[llm][0]} & " + " & ".join(cells) + " \\\\")
@@ -296,7 +359,8 @@ def test_table(runs: List[Dict]) -> None:
         "problem named or hidden. Recall: requests for the best cuts known in the literature (24 calls). "
         "Seed cut: the hand-written cut every search starts from. "
         "Score on 5 unseen test seeds, higher is better; default Gurobi scores 10. "
-        "Mean $\\pm$ standard deviation over runs, number of runs in brackets; best search in bold.}",
+        "Mean $\\pm$ standard deviation over runs, number of runs in brackets; best search in bold. "
+        + MARKS_NOTE + "}",
         "\\label{tab:ga-vs-controls}",
         "\\begin{tabular}{@{}l c l cccc@{}}", "\\toprule",
         "Problem & Seed cut & LLM & GA & No GA & No GA, name hidden & Recall \\\\", "\\midrule",
@@ -310,13 +374,15 @@ def test_table(runs: List[Dict]) -> None:
             continue
         best = max(statistics.mean(v) for v in values.values() if v)
         rows.append(f"{PROBLEMS[problem]} & {seed(problem)} & " + " & ".join(
-            cell(values[l], bool(values[l]) and statistics.mean(values[l]) == best) for l in llms) + " \\\\")
+            cell(values[l], bool(values[l]) and statistics.mean(values[l]) == best,
+                 marks_of(group(problem, l, "ga"))) for l in llms) + " \\\\")
     table2 = "\n".join([
         "\\begin{table}[t]", "\\centering", "\\small",
         "\\caption{Test score of the best cut found by the GA, per problem and LLM (20 generations of 8 cuts). "
         "Seed cut: the hand-written cut the GA starts from. "
         "Score on 5 unseen test seeds, higher is better; default Gurobi scores 10. "
-        "Mean $\\pm$ standard deviation over runs, number of runs in brackets; best LLM in bold.}",
+        "Mean $\\pm$ standard deviation over runs, number of runs in brackets; best LLM in bold. "
+        + MARKS_NOTE + "}",
         "\\label{tab:ga-per-problem}",
         "\\begin{tabular}{@{}l c " + "c" * len(llms) + "@{}}", "\\toprule",
         "Problem & Seed cut & " + " & ".join(LLMS[l][0] for l in llms) + " \\\\", "\\midrule",
@@ -511,6 +577,275 @@ def best_runs(runs: List[Dict], problems: List[str]) -> None:
     save(figure, "overview_best_runs.png")
 
 
+ARM_MARKERS = {"ga": "o", "sample": "s", "hidden": "^", "recall": "D"}
+
+
+def plain(axis, title: str, ylabel: str, xlabel: str = "") -> None:
+    """style() without the generation axis."""
+    axis.set_title(title, loc="left", fontsize=11, color=INK, fontweight="bold")
+    axis.set_ylabel(ylabel, color=MUTED, fontsize=9)
+    axis.set_xlabel(xlabel, color=MUTED, fontsize=9)
+    axis.grid(axis="y", color=GRID, linewidth=0.8)
+    axis.set_axisbelow(True)
+    for side in ("top", "right"):
+        axis.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        axis.spines[side].set_color(GRID)
+    axis.tick_params(colors=MUTED, labelsize=8)
+
+
+def ga_vs_baselines(runs: List[Dict]) -> None:
+    """Every run's winner on the test set, per problem, LLM and arm, against default Gurobi (10)
+    and the seed cut. Hollow = safe but not valid, cross = refuted (R6)."""
+    from matplotlib.lines import Line2D
+    runs = [r for r in runs if r["test"] is not None]
+    problems = [p for p in PROBLEMS if any(r["problem"] == p for r in runs)]
+    columns = 4
+    rows = (len(problems) + columns - 1) // columns
+    figure, axes = plt.subplots(rows, columns, figsize=(4.4 * columns, 3.6 * rows), squeeze=False)
+    rng = random.Random(0)
+    for axis, problem in zip(axes.flat, problems):
+        mine = [r for r in runs if r["problem"] == problem]
+        llms = [l for l in LLMS if any(r["llm"] == l for r in mine)]
+        arms = [m for m in CONDITIONS if any(r["condition"] == m for r in mine)]
+        width = 0.8 / len(arms)
+        for g, llm in enumerate(llms):
+            for a, arm in enumerate(arms):
+                cell_runs = [r for r in mine if (r["llm"], r["condition"]) == (llm, arm)]
+                if not cell_runs:
+                    continue
+                x0 = g - 0.4 + width * (a + 0.5)
+                colour = CONDITIONS[arm][1]
+                for r in cell_runs:
+                    x = x0 + rng.uniform(-width * 0.18, width * 0.18)
+                    if r["verdict"] == "REFUTED":
+                        axis.scatter(x, r["test"], marker="x", s=46, color=colour, linewidths=2, zorder=3)
+                    else:
+                        hollow = r["verdict"] == "SAFE_NOT_VALID"
+                        axis.scatter(x, r["test"], marker=ARM_MARKERS[arm], s=46, zorder=3,
+                                     facecolor="white" if hollow else colour, edgecolor=colour,
+                                     linewidths=1.8 if hollow else 1.2)
+                mean = statistics.mean(r["test"] for r in cell_runs)
+                axis.plot([x0 - width * 0.38, x0 + width * 0.38], [mean, mean], color=INK, linewidth=1.6, zorder=4)
+        seeds = [r["seed_test"] for r in mine if r["seed_test"] is not None]
+        axis.axhline(10, color=MUTED, linestyle="--", linewidth=1.2, zorder=1)
+        if seeds:
+            axis.axhline(statistics.mean(seeds), color=INK, linestyle=":", linewidth=1.4, zorder=1)
+        axis.set_xticks(range(len(llms)))
+        axis.set_xticklabels([LLMS[l][0].replace(" 30B", "").replace(" 5.5", "") for l in llms])
+        axis.set_xlim(-0.55, len(llms) - 0.45)
+        plain(axis, PROBLEMS[problem], "test score (default Gurobi = 10)")
+    for axis in list(axes.flat)[len(problems):]:
+        axis.axis("off")
+    handles = [Line2D([], [], marker=ARM_MARKERS[m], linestyle="", color=c, markersize=7, label=l)
+               for m, (l, c) in CONDITIONS.items()]
+    handles += [Line2D([], [], marker="o", linestyle="", markerfacecolor="white", markeredgecolor=MUTED,
+                       markersize=7, label="winner safe, not valid"),
+                Line2D([], [], marker="x", linestyle="", color=MUTED, markersize=7, label="winner refuted"),
+                Line2D([], [], color=INK, linewidth=1.6, label="mean of the cell"),
+                Line2D([], [], color=MUTED, linestyle="--", label="default Gurobi"),
+                Line2D([], [], color=INK, linestyle=":", label="seed cut")]
+    figure.legend(handles=handles, loc="lower right", bbox_to_anchor=(0.985, 0.06), frameon=False,
+                  fontsize=8.5, labelcolor=INK, ncol=1)
+    figure.suptitle("Test score of every run's winner, against default Gurobi and the seed cut",
+                    x=0.01, ha="left", fontsize=12, color=INK)
+    save(figure, "ga_vs_baselines.png")
+
+
+def train_vs_test(runs: List[Dict]) -> None:
+    """Best training fitness against the winner's test score: the distance below the diagonal is
+    what the winner loses on unseen instances (winner's curse)."""
+    from matplotlib.lines import Line2D
+    runs = [r for r in runs if r["test"] is not None and r["trace"]]
+    problems = [p for p in PROBLEMS if any(r["problem"] == p for r in runs)]
+    columns = 4
+    rows = (len(problems) + columns - 1) // columns
+    figure, axes = plt.subplots(rows, columns, figsize=(4.2 * columns, 3.8 * rows), squeeze=False)
+    for axis, problem in zip(axes.flat, problems):
+        mine = [r for r in runs if r["problem"] == problem]
+        values = [max(r["trace"]) for r in mine] + [r["test"] for r in mine]
+        low, high = min(values) - 1, max(values) + 1
+        axis.plot([low, high], [low, high], color=GRID, linewidth=1.2, zorder=1)
+        for r in mine:
+            colour = LLMS[r["llm"]][1]
+            axis.scatter(max(r["trace"]), r["test"], marker=ARM_MARKERS[r["condition"]], s=40,
+                         facecolor=colour, edgecolor="white", linewidths=0.8, zorder=3)
+        axis.set_xlim(low, high)
+        axis.set_ylim(low, high)
+        plain(axis, PROBLEMS[problem], "test score", "best training fitness")
+        axis.grid(axis="x", color=GRID, linewidth=0.8)
+    for axis in list(axes.flat)[len(problems):]:
+        axis.axis("off")
+    handles = [Line2D([], [], marker="o", linestyle="", color=c, markersize=7, label=l)
+               for k, (l, c) in LLMS.items() if any(r["llm"] == k for r in runs)]
+    handles += [Line2D([], [], marker=ARM_MARKERS[m], linestyle="", color=MUTED, markersize=7, label=l)
+                for m, (l, _) in CONDITIONS.items()]
+    handles += [Line2D([], [], color=GRID, linewidth=1.2, label="test = training")]
+    figure.legend(handles=handles, loc="lower right", bbox_to_anchor=(0.985, 0.06), frameon=False,
+                  fontsize=8.5, labelcolor=INK)
+    figure.suptitle("Training fitness of each run's best cut against its test score (below the diagonal = lost on unseen instances)",
+                    x=0.01, ha="left", fontsize=12, color=INK)
+    save(figure, "train_vs_test.png")
+
+
+# Counterexample verdicts of every stored cut (I4, `falsify_cut.py --all`).
+VERDICTS = {"NO_COUNTEREXAMPLE": ("no counterexample", "#2a78d6"),
+            "SAFE_NOT_VALID": ("safe, not valid", "#eda100"),
+            "REFUTED": ("refuted", "#d6453d"),
+            "ERROR": ("error", "#b9b8b2")}
+
+
+def all_verdicts() -> Dict[str, Dict[str, str]]:
+    """run -> {cut id -> verdict} from runs/falsify/i4_*.jsonl (a later line wins)."""
+    out: Dict[str, Dict[str, str]] = {}
+    for path in sorted(glob.glob(os.path.join(RUNS, "falsify", "i4_*.jsonl"))):
+        with open(path) as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                run, _, cut = row.get("cut", "").rpartition(":")
+                if run and cut != "best":
+                    out.setdefault(run, {})[cut] = row.get("verdict")
+    return out
+
+
+def code_key(problem: str, code: str) -> str:
+    """The key of a cut's code in src/prove_runs.py (lean.json "code_key")."""
+    import hashlib
+    return f"{problem}:{hashlib.sha1(code.strip().encode()).hexdigest()}"
+
+
+def agent_verdict(run: str) -> Optional[Tuple[str, str]]:
+    """(code key of the run's winner, REFUTED) when the counterexample agent of the end-of-run
+    check refuted it (a checked counterexample the tiny-instance search missed), else None."""
+    try:
+        entry = json.load(open(os.path.join(RUNS, run, "lean.json")))
+    except (OSError, ValueError):
+        return None
+    if agent_refutes(entry) and entry.get("code_key"):
+        return entry["code_key"], "REFUTED"
+    return None
+
+
+def cut_table(runs: List[Dict]) -> List[Dict]:
+    """One row per distinct stored cut of the checked runs: run, problem, llm, arm, its best
+    training fitness, its verdict (falsify_cut.py keeps the first id of each distinct code)."""
+    verdicts = all_verdicts()
+    rows = []
+    for r in runs:
+        checked = verdicts.get(r["run"])
+        if not checked:
+            continue
+        best: Dict[str, float] = {}
+        code_of: Dict[str, str] = {}
+        for generation in generations(os.path.join(RUNS, r["run"])):
+            for i in generation:
+                value = fitness(i)
+                if value is None:
+                    continue
+                code = i["code"].strip()
+                best[code] = max(best.get(code, value), value)
+                code_of.setdefault(i["id"], code)
+        stronger = agent_verdict(r["run"])  # (code key, verdict) of the end-of-run agent search
+        for cut_id, verdict in checked.items():
+            code = code_of.get(cut_id)
+            if code is not None and stronger and code_key(r["problem"], code) == stronger[0]:
+                verdict = stronger[1]
+            if code is not None:
+                rows.append({"run": r["run"], "problem": r["problem"], "llm": r["llm"],
+                             "condition": r["condition"], "fitness": best[code], "verdict": verdict})
+    return rows
+
+
+def validity_verdicts(cuts: List[Dict]) -> None:
+    """Share of each verdict among the stored cuts, per problem and LLM (100% bars)."""
+    groups = []
+    for problem in PROBLEMS:
+        for llm in LLMS:
+            mine = [c for c in cuts if (c["problem"], c["llm"]) == (problem, llm)]
+            if mine:
+                groups.append((f"{PROBLEMS[problem]}, {LLMS[llm][0]}", mine))
+    if not groups:
+        return
+    figure, axis = plt.subplots(figsize=(10, 0.36 * len(groups) + 1.6))
+    for y, (label, mine) in enumerate(groups):
+        left = 0.0
+        for verdict, (name, colour) in VERDICTS.items():
+            share = 100 * sum(c["verdict"] == verdict for c in mine) / len(mine)
+            if share <= 0:
+                continue
+            axis.barh(y, share, left=left, color=colour, height=0.7, edgecolor="white", linewidth=2)
+            if verdict in ("SAFE_NOT_VALID", "REFUTED") and share >= 4:
+                axis.text(left + share / 2, y, f"{share:.0f}%", ha="center", va="center", fontsize=7.5, color=INK)
+            left += share
+        axis.text(101, y, f"{len(mine)} cuts", va="center", fontsize=7.5, color=MUTED)
+    axis.set_yticks(range(len(groups)))
+    axis.set_yticklabels([g[0] for g in groups], fontsize=8, color=INK)
+    axis.invert_yaxis()
+    axis.set_xlim(0, 112)
+    axis.set_xticks(range(0, 101, 25))
+    axis.set_xticklabels([f"{t}%" for t in range(0, 101, 25)])
+    plain(axis, "", "")
+    axis.grid(axis="y", visible=False)
+    axis.grid(axis="x", color=GRID, linewidth=0.8)
+    from matplotlib.patches import Patch
+    axis.legend(handles=[Patch(color=c, label=n) for n, c in VERDICTS.values()], ncol=4, frameon=False,
+                fontsize=8.5, labelcolor=INK, loc="upper left", bbox_to_anchor=(0, 1.0 + 0.9 / len(groups)))
+    figure.suptitle("Counterexample search on every distinct cut the searches kept (accepted by the in-loop check)",
+                    x=0.01, ha="left", fontsize=12, color=INK)
+    save(figure, "validity_verdicts.png")
+
+
+def valid_vs_safe(cuts: List[Dict]) -> None:
+    """Per run, the best training fitness among cuts with no counterexample (valid as far as the
+    search can tell) against the best when safe-but-not-valid cuts are allowed too. Above the
+    diagonal: the run's best result needs a cut that is safe only."""
+    from matplotlib.lines import Line2D
+    by_run: Dict[str, Dict] = {}
+    for c in cuts:
+        entry = by_run.setdefault(c["run"], {"problem": c["problem"], "llm": c["llm"], "condition": c["condition"],
+                                             "valid": None, "safe": None})
+        if c["verdict"] == "NO_COUNTEREXAMPLE":
+            entry["valid"] = max(entry["valid"] or c["fitness"], c["fitness"])
+        if c["verdict"] in ("NO_COUNTEREXAMPLE", "SAFE_NOT_VALID"):
+            entry["safe"] = max(entry["safe"] or c["fitness"], c["fitness"])
+    entries = [e for e in by_run.values() if e["valid"] is not None]
+    problems = [p for p in PROBLEMS if any(e["problem"] == p for e in entries)]
+    if not problems:
+        return
+    columns = 4
+    rows = (len(problems) + columns - 1) // columns
+    figure, axes = plt.subplots(rows, columns, figsize=(4.2 * columns, 3.8 * rows), squeeze=False)
+    for axis, problem in zip(axes.flat, problems):
+        mine = [e for e in entries if e["problem"] == problem]
+        values = [e["valid"] for e in mine] + [e["safe"] for e in mine]
+        low, high = min(values) - 0.5, max(values) + 0.5
+        axis.plot([low, high], [low, high], color=GRID, linewidth=1.2, zorder=1)
+        for e in mine:
+            axis.scatter(e["valid"], e["safe"], marker=ARM_MARKERS[e["condition"]], s=40,
+                         facecolor=LLMS[e["llm"]][1], edgecolor="white", linewidths=0.8, zorder=3)
+        gained = sum(e["safe"] - e["valid"] > 0.05 for e in mine)
+        axis.text(0.03, 0.95, f"{gained} of {len(mine)} runs gain", transform=axis.transAxes,
+                  fontsize=8, color=INK, va="top")
+        axis.set_xlim(low, high)
+        axis.set_ylim(low, high)
+        plain(axis, PROBLEMS[problem], "best, safe cuts allowed", "best, valid cuts only")
+        axis.grid(axis="x", color=GRID, linewidth=0.8)
+    for axis in list(axes.flat)[len(problems):]:
+        axis.axis("off")
+    handles = [Line2D([], [], marker="o", linestyle="", color=c, markersize=7, label=l)
+               for k, (l, c) in LLMS.items() if any(e["llm"] == k for e in entries)]
+    handles += [Line2D([], [], marker=ARM_MARKERS[m], linestyle="", color=MUTED, markersize=7, label=l)
+                for m, (l, _) in CONDITIONS.items()]
+    figure.legend(handles=handles, loc="lower right", bbox_to_anchor=(0.985, 0.06), frameon=False,
+                  fontsize=8.5, labelcolor=INK)
+    figure.suptitle("Best training fitness of each run: valid cuts only against safe cuts allowed (above the diagonal = safe adds)",
+                    x=0.01, ha="left", fontsize=12, color=INK)
+    save(figure, "valid_vs_safe.png")
+
+
 def main() -> None:
     runs = load()
     problems = [p for p in PROBLEMS if any(r["problem"] == p for r in runs)]
@@ -519,6 +854,17 @@ def main() -> None:
     everything = load_conditions()
     ga_vs_no_ga(everything)
     test_table(everything)
+    ga_vs_baselines(everything)
+    train_vs_test(everything)
+    cuts = cut_table(everything)
+    validity_verdicts(cuts)
+    valid_vs_safe(cuts)
+    if cuts:
+        with open(os.path.join(HERE, "cut_verdicts.csv"), "w", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(["problem", "llm", "condition", "run", "best_training", "verdict"])
+            for c in cuts:
+                writer.writerow([c["problem"], c["llm"], c["condition"], c["run"], round(c["fitness"], 3), c["verdict"]])
     with open(os.path.join(HERE, "runs.csv"), "w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["problem", "llm", "run", "state", "generations", "best_training", "test"])

@@ -95,6 +95,12 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--no_judge", action="store_true", help="do not ask an LLM whether the statement is faithful")
     parser.add_argument("--lean_timeout", type=float, default=parameters.LEAN_TIMEOUT)
     parser.add_argument("--out_dir", type=str, default=parameters.PROOFS_DIR)
+    parser.add_argument("--library_dir", type=str, default=None,
+                        help="where a proved cut is added (proving/library.py); default lean/library/, "
+                             "or <out_dir>/library when --out_dir is not the default (tests)")
+    parser.add_argument("--no_library", action="store_true", help="do not add a proved cut to the library")
+    parser.add_argument("--label_model", type=str, default="sonnet",
+                        help="Claude Code model that labels a proof for the library (one short call)")
     parser.add_argument("--data_dir", type=str, default=parameters.DATA_DIR,
                         help="where the validity and benchmark sets are (their data assumptions are checked)")
     return parser.parse_args(argv)
@@ -152,6 +158,27 @@ class AttemptWriter:
             json.dump({**attempt, "time": time.strftime("%Y-%m-%d %H:%M:%S")}, f, indent=1, ensure_ascii=False)
         logger.info(f"{attempt['phase']} round {attempt['round']}: {attempt['outcome']}"
                     + (f" ({str(attempt['feedback']).splitlines()[0][:150]})" if attempt.get("feedback") else ""))
+
+
+def add_to_library(args: argparse.Namespace, label: str, result: ProofResult, llm: Optional[LLMClient],
+                   idea: str = "", code: str = "") -> None:
+    """A proved cut goes to the library of checked proofs (proving/library.py), labelled by one
+    short call: to --label_model through Claude Code (the given `llm` in tests). Never fails the proof."""
+    from proving import library
+    folder: str = args.library_dir or (library.LIBRARY_DIR if os.path.abspath(args.out_dir) ==
+                                       os.path.abspath(parameters.PROOFS_DIR) else os.path.join(args.out_dir, "library"))
+    labeller: Optional[LLMClient] = llm
+    if llm is None or isinstance(llm, ClaudeCodeClient):
+        labeller = ClaudeCodeClient(args.label_model)
+    prover: str = f"{args.agent_model} agent" if args.harness == "agent" else f"{args.model_name} loop"
+    try:
+        added: Optional[str] = library.add(args.problem_name, result.statement, result.proof, result.claim,
+                                           source=label, prover=prover, llm=labeller, library=folder,
+                                           idea=idea, code=code)
+        if added:
+            print(f"  added to the library: {os.path.join(folder, added)}")
+    except Exception as error:  # the certificate stands without the library
+        logger.warning(f"not added to the library: {type(error).__name__}: {error}")
 
 
 def run(args: argparse.Namespace, llm: Optional[LLMClient] = None) -> ProofResult:
@@ -226,6 +253,8 @@ def run(args: argparse.Namespace, llm: Optional[LLMClient] = None) -> ProofResul
             "data_assumptions": checked_sets(lean_problem, args.data_dir),
             "time": time.strftime("%Y-%m-%d %H:%M:%S"),
         }, f, indent=1, ensure_ascii=False)
+    if result.proved and result.statement and result.proof and not args.no_library:
+        add_to_library(args, label, result, llm, idea, code)
     print(f"{args.problem_name} / {label}: {result.status.upper()} ({result.reason})")
     print(f"  {result.statement_rounds} statement rounds, {result.proof_rounds} proof rounds, {result.llm_calls} LLM "
           f"calls ({result.llm_seconds:.0f} s), Lean {result.lean_seconds:.0f} s -> {folder}")

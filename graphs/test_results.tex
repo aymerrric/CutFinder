@@ -2,32 +2,33 @@
 \begin{table}[t]
 \centering
 \small
-\caption{Test score of the best cut found by each search, with the same LLM and the same number of LLM calls. GA: the genetic algorithm. No GA: independent requests for one good cut, with the problem named or hidden. Recall: requests for the best cuts known in the literature (24 calls). Seed cut: the hand-written cut every search starts from. Score on 5 unseen test seeds, higher is better; default Gurobi scores 10. Mean $\pm$ standard deviation over runs, number of runs in brackets; best search in bold.}
+\caption{Test score of the best cut found by each search, with the same LLM and the same number of LLM calls. GA: the genetic algorithm. No GA: independent requests for one good cut, with the problem named or hidden. Recall: requests for the best cuts known in the literature (24 calls). Seed cut: the hand-written cut every search starts from. Score on 5 unseen test seeds, higher is better; default Gurobi scores 10. Mean $\pm$ standard deviation over runs, number of runs in brackets; best search in bold. $^\dagger$: at least one run's winner is not valid (a feasible point it removes was found) and kept the optimum on every tiny instance tested (safety tested, not proved). $^\ddagger$: at least one run's winner is refuted (it removes every optimum of a tiny instance); its score stands until the run is re-scored with its best unrefuted cut.}
 \label{tab:ga-vs-controls}
 \begin{tabular}{@{}l c l cccc@{}}
 \toprule
 Problem & Seed cut & LLM & GA & No GA & No GA, name hidden & Recall \\
 \midrule
-\multirow{3}{*}{TSP} & \multirow{3}{*}{13.1} & Muse & $\mathbf{25.8} \pm 1.6$\,{\scriptsize(3)} & $18.6 \pm 3.4$\,{\scriptsize(3)} & $15.0$\,{\scriptsize(1)} & $13.3 \pm 1.2$\,{\scriptsize(3)} \\
- &  & Sonnet 5.5 & $\mathbf{22.5} \pm 1.8$\,{\scriptsize(4)} & $11.7 \pm 0.9$\,{\scriptsize(2)} & $13.5 \pm 0.6$\,{\scriptsize(3)} & $18.8 \pm 4.9$\,{\scriptsize(3)} \\
+\multirow{4}{*}{TSP} & \multirow{4}{*}{13.1} & Muse & $\mathbf{25.8} \pm 1.6$\,{\scriptsize(3)} & $18.6 \pm 3.4$\,{\scriptsize(3)}$^{\ddagger}$ & $15.0$\,{\scriptsize(1)} & $13.3 \pm 1.2$\,{\scriptsize(3)} \\
+ &  & Sonnet 5.5 & $\mathbf{22.9} \pm 1.7$\,{\scriptsize(5)} & $12.0 \pm 1.1$\,{\scriptsize(4)} & $13.5 \pm 0.6$\,{\scriptsize(3)} & $18.8 \pm 4.9$\,{\scriptsize(3)} \\
+ &  & Opus 5.5 & $\mathbf{26.4}$\,{\scriptsize(1)}$^{\dagger}$ & -- & -- & -- \\
  &  & qwen3-coder 30B & $\mathbf{13.2} \pm 1.6$\,{\scriptsize(5)} & $10.7 \pm 1.3$\,{\scriptsize(5)} & $10.7 \pm 1.3$\,{\scriptsize(5)} & $12.1 \pm 1.8$\,{\scriptsize(3)} \\
 \midrule
 \multirow{3}{*}{CWLP} & \multirow{3}{*}{9.8} & Muse & -- & -- & -- & $\mathbf{11.2}$\,{\scriptsize(1)} \\
- &  & Sonnet 5.5 & $\mathbf{11.9}$\,{\scriptsize(1)} & -- & -- & -- \\
- &  & qwen3-coder 30B & $\mathbf{11.4} \pm 3.3$\,{\scriptsize(4)} & $9.9 \pm 0.2$\,{\scriptsize(3)} & -- & $9.8$\,{\scriptsize(1)} \\
+ &  & Sonnet 5.5 & $\mathbf{11.8} \pm 0.2$\,{\scriptsize(2)} & -- & -- & -- \\
+ &  & qwen3-coder 30B & $\mathbf{11.4} \pm 3.3$\,{\scriptsize(4)}$^{\ddagger}$ & $9.9 \pm 0.2$\,{\scriptsize(3)}$^{\ddagger}$ & -- & $9.8$\,{\scriptsize(1)} \\
 \midrule
 \multirow{2}{*}{JSSP} & \multirow{2}{*}{16.0} & Muse & -- & -- & -- & $\mathbf{19.2}$\,{\scriptsize(1)} \\
- &  & qwen3-coder 30B & $\mathbf{16.0} \pm 0.3$\,{\scriptsize(3)} & $16.0 \pm 0.0$\,{\scriptsize(3)} & -- & $16.0$\,{\scriptsize(1)} \\
+ &  & qwen3-coder 30B & $\mathbf{16.0} \pm 0.3$\,{\scriptsize(3)}$^{\ddagger}$ & $16.0 \pm 0.0$\,{\scriptsize(3)} & -- & $16.0$\,{\scriptsize(1)} \\
 \midrule
-\multirow{2}{*}{MCND} & \multirow{2}{*}{9.6} & Muse & $13.3 \pm 2.6$\,{\scriptsize(2)} & -- & -- & $\mathbf{15.7}$\,{\scriptsize(1)} \\
- &  & qwen3-coder 30B & $\mathbf{9.5} \pm 0.4$\,{\scriptsize(2)} & $9.5 \pm 0.0$\,{\scriptsize(2)} & -- & $9.5$\,{\scriptsize(1)} \\
+\multirow{2}{*}{MCND} & \multirow{2}{*}{9.6} & Muse & $13.3 \pm 2.6$\,{\scriptsize(2)}$^{\dagger}$ & $\mathbf{15.8}$\,{\scriptsize(1)}$^{\dagger}$ & -- & $15.7$\,{\scriptsize(1)}$^{\dagger}$ \\
+ &  & qwen3-coder 30B & $\mathbf{9.5} \pm 0.4$\,{\scriptsize(2)}$^{\ddagger}$ & $9.5 \pm 0.0$\,{\scriptsize(2)}$^{\dagger}$ & -- & $9.5$\,{\scriptsize(1)} \\
 \midrule
 \multirow{3}{*}{GISP} & \multirow{3}{*}{5.3} & Muse & $10.8$\,{\scriptsize(1)} & $\mathbf{10.9}$\,{\scriptsize(1)} & -- & $10.2$\,{\scriptsize(1)} \\
- &  & Sonnet 5.5 & -- & -- & -- & $\mathbf{10.6}$\,{\scriptsize(1)} \\
- &  & qwen3-coder 30B & $10.3 \pm 0.1$\,{\scriptsize(2)} & $\mathbf{10.5} \pm 0.3$\,{\scriptsize(2)} & -- & $10.4$\,{\scriptsize(1)} \\
+ &  & Sonnet 5.5 & $10.6 \pm 0.4$\,{\scriptsize(2)} & $\mathbf{11.1}$\,{\scriptsize(1)} & -- & $10.6$\,{\scriptsize(1)} \\
+ &  & qwen3-coder 30B & $10.3 \pm 0.1$\,{\scriptsize(2)}$^{\ddagger}$ & $\mathbf{10.5} \pm 0.3$\,{\scriptsize(2)}$^{\ddagger}$ & -- & $10.4$\,{\scriptsize(1)} \\
 \midrule
-\multirow{3}{*}{IMO6} & \multirow{3}{*}{10.0} & Muse & $16.5$\,{\scriptsize(1)} & -- & -- & $\mathbf{16.8}$\,{\scriptsize(1)} \\
- &  & Sonnet 5.5 & -- & -- & -- & $\mathbf{19.4}$\,{\scriptsize(1)} \\
+\multirow{3}{*}{IMO6} & \multirow{3}{*}{10.0} & Muse & $16.5$\,{\scriptsize(1)} & $\mathbf{16.8}$\,{\scriptsize(1)} & -- & $\mathbf{16.8}$\,{\scriptsize(1)} \\
+ &  & Sonnet 5.5 & $\mathbf{19.4}$\,{\scriptsize(1)} & -- & -- & $\mathbf{19.4}$\,{\scriptsize(1)} \\
  &  & qwen3-coder 30B & $\mathbf{16.3} \pm 0.0$\,{\scriptsize(2)} & $\mathbf{16.3} \pm 0.0$\,{\scriptsize(2)} & -- & $\mathbf{16.3}$\,{\scriptsize(1)} \\
 \bottomrule
 \end{tabular}
@@ -36,19 +37,19 @@ Problem & Seed cut & LLM & GA & No GA & No GA, name hidden & Recall \\
 \begin{table}[t]
 \centering
 \small
-\caption{Test score of the best cut found by the GA, per problem and LLM (20 generations of 8 cuts). Seed cut: the hand-written cut the GA starts from. Score on 5 unseen test seeds, higher is better; default Gurobi scores 10. Mean $\pm$ standard deviation over runs, number of runs in brackets; best LLM in bold.}
+\caption{Test score of the best cut found by the GA, per problem and LLM (20 generations of 8 cuts). Seed cut: the hand-written cut the GA starts from. Score on 5 unseen test seeds, higher is better; default Gurobi scores 10. Mean $\pm$ standard deviation over runs, number of runs in brackets; best LLM in bold. $^\dagger$: at least one run's winner is not valid (a feasible point it removes was found) and kept the optimum on every tiny instance tested (safety tested, not proved). $^\ddagger$: at least one run's winner is refuted (it removes every optimum of a tiny instance); its score stands until the run is re-scored with its best unrefuted cut.}
 \label{tab:ga-per-problem}
-\begin{tabular}{@{}l c ccc@{}}
+\begin{tabular}{@{}l c cccc@{}}
 \toprule
-Problem & Seed cut & Muse & Sonnet 5.5 & qwen3-coder 30B \\
+Problem & Seed cut & Muse & Sonnet 5.5 & Opus 5.5 & qwen3-coder 30B \\
 \midrule
-TSP & 13.1 & $\mathbf{25.8} \pm 1.6$\,{\scriptsize(3)} & $22.5 \pm 1.8$\,{\scriptsize(4)} & $13.2 \pm 1.6$\,{\scriptsize(5)} \\
-CWLP & 9.8 & -- & $\mathbf{11.9}$\,{\scriptsize(1)} & $11.4 \pm 3.3$\,{\scriptsize(4)} \\
-JSSP & 16.0 & -- & -- & $\mathbf{16.0} \pm 0.3$\,{\scriptsize(3)} \\
-MCND & 9.6 & $\mathbf{13.3} \pm 2.6$\,{\scriptsize(2)} & -- & $9.5 \pm 0.4$\,{\scriptsize(2)} \\
-Corridor & 3.1 & $\mathbf{4.3}$\,{\scriptsize(1)} & -- & $3.4 \pm 0.3$\,{\scriptsize(2)} \\
-GISP & 5.3 & $\mathbf{10.8}$\,{\scriptsize(1)} & -- & $10.3 \pm 0.1$\,{\scriptsize(2)} \\
-IMO6 & 10.0 & $\mathbf{16.5}$\,{\scriptsize(1)} & -- & $16.3 \pm 0.0$\,{\scriptsize(2)} \\
+TSP & 13.1 & $25.8 \pm 1.6$\,{\scriptsize(3)} & $22.9 \pm 1.7$\,{\scriptsize(5)} & $\mathbf{26.4}$\,{\scriptsize(1)}$^{\dagger}$ & $13.2 \pm 1.6$\,{\scriptsize(5)} \\
+CWLP & 9.8 & -- & $\mathbf{11.8} \pm 0.2$\,{\scriptsize(2)} & -- & $11.4 \pm 3.3$\,{\scriptsize(4)}$^{\ddagger}$ \\
+JSSP & 16.0 & -- & -- & -- & $\mathbf{16.0} \pm 0.3$\,{\scriptsize(3)}$^{\ddagger}$ \\
+MCND & 9.6 & $\mathbf{13.3} \pm 2.6$\,{\scriptsize(2)}$^{\dagger}$ & -- & -- & $9.5 \pm 0.4$\,{\scriptsize(2)}$^{\ddagger}$ \\
+Corridor & 3.1 & $\mathbf{4.3}$\,{\scriptsize(1)} & -- & -- & $3.4 \pm 0.3$\,{\scriptsize(2)} \\
+GISP & 5.3 & $\mathbf{10.8}$\,{\scriptsize(1)} & $10.6 \pm 0.4$\,{\scriptsize(2)} & -- & $10.3 \pm 0.1$\,{\scriptsize(2)}$^{\ddagger}$ \\
+IMO6 & 10.0 & $16.5$\,{\scriptsize(1)} & $\mathbf{19.4}$\,{\scriptsize(1)} & -- & $16.3 \pm 0.0$\,{\scriptsize(2)} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -65,9 +66,9 @@ Problem & LLM & Control & GA $-$ control & 95\% interval & $p$ & Runs \\
 \multirow{9}{*}{TSP} & Muse & No GA & $+7.2$ & $[+3.6, +10.4]$ & 0.05 & 3 / 3 \\
  &  & No GA, name hidden & $+10.8$ & $[+8.9, +11.9]$ & -- & 3 / 1 \\
  &  & Recall & $+12.5$ & $[+10.6, +14.3]$ & $<0.001$ & 3 / 3 \\
- & Sonnet 5.5 & No GA & $+10.8$ & $[+9.1, +12.7]$ & $<0.001$ & 4 / 2 \\
- &  & No GA, name hidden & $+9.1$ & $[+7.4, +10.7]$ & $<0.001$ & 4 / 3 \\
- &  & Recall & $+3.7$ & $[-0.3, +9.1]$ & 0.32 & 4 / 3 \\
+ & Sonnet 5.5 & No GA & $+10.9$ & $[+9.1, +12.5]$ & $<0.001$ & 5 / 4 \\
+ &  & No GA, name hidden & $+9.4$ & $[+7.9, +10.8]$ & $<0.001$ & 5 / 3 \\
+ &  & Recall & $+4.0$ & $[+0.2, +9.2]$ & 0.29 & 5 / 3 \\
  & qwen3-coder 30B & No GA & $+2.5$ & $[+0.6, +3.9]$ & 0.03 & 5 / 5 \\
  &  & No GA, name hidden & $+2.5$ & $[+0.6, +3.9]$ & 0.03 & 5 / 5 \\
  &  & Recall & $+1.1$ & $[-0.8, +3.1]$ & 0.44 & 5 / 3 \\
@@ -78,16 +79,21 @@ Problem & LLM & Control & GA $-$ control & 95\% interval & $p$ & Runs \\
 \multirow{2}{*}{JSSP} & qwen3-coder 30B & No GA & $+0.0$ & $[-0.1, +0.3]$ & 0.92 & 3 / 3 \\
  &  & Recall & $+0.0$ & $[-0.1, +0.3]$ & -- & 3 / 1 \\
 \midrule
-\multirow{3}{*}{MCND} & Muse & Recall & $-2.3$ & $[-4.2, -0.5]$ & -- & 2 / 1 \\
+\multirow{4}{*}{MCND} & Muse & No GA & $-2.5$ & $[-4.4, -0.6]$ & -- & 2 / 1 \\
+ &  & Recall & $-2.3$ & $[-4.2, -0.5]$ & -- & 2 / 1 \\
  & qwen3-coder 30B & No GA & $+0.0$ & $[-0.3, +0.3]$ & 0.98 & 2 / 2 \\
  &  & Recall & $+0.0$ & $[-0.2, +0.3]$ & -- & 2 / 1 \\
 \midrule
-\multirow{4}{*}{GISP} & Muse & No GA & $-0.1$ & $[-0.1, -0.1]$ & -- & 1 / 1 \\
+\multirow{6}{*}{GISP} & Muse & No GA & $-0.1$ & $[-0.1, -0.1]$ & -- & 1 / 1 \\
  &  & Recall & $+0.6$ & $[+0.6, +0.6]$ & -- & 1 / 1 \\
+ & Sonnet 5.5 & No GA & $-0.5$ & $[-0.8, -0.2]$ & -- & 2 / 1 \\
+ &  & Recall & $-0.1$ & $[-0.3, +0.2]$ & -- & 2 / 1 \\
  & qwen3-coder 30B & No GA & $-0.2$ & $[-0.5, +0.1]$ & 0.56 & 2 / 2 \\
  &  & Recall & $-0.0$ & $[-0.0, +0.0]$ & -- & 2 / 1 \\
 \midrule
-\multirow{3}{*}{IMO6} & Muse & Recall & $-0.3$ & $[-0.3, -0.3]$ & -- & 1 / 1 \\
+\multirow{5}{*}{IMO6} & Muse & No GA & $-0.3$ & $[-0.3, -0.3]$ & -- & 1 / 1 \\
+ &  & Recall & $-0.3$ & $[-0.3, -0.3]$ & -- & 1 / 1 \\
+ & Sonnet 5.5 & Recall & $+0.0$ & $[+0.0, +0.0]$ & -- & 1 / 1 \\
  & qwen3-coder 30B & No GA & $+0.0$ & $[+0.0, +0.0]$ & -- & 2 / 2 \\
  &  & Recall & $+0.0$ & $[+0.0, +0.0]$ & -- & 2 / 1 \\
 \bottomrule

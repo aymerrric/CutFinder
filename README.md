@@ -2320,7 +2320,19 @@ spend-limit runs of 22 Nov) and lists them in `graphs/runs.csv`. Fetch first, th
     python3 computer_connection/fleet.py fetch
     cd graphs && ../.venv/bin/python make_graphs.py
 
-matplotlib was added to `.venv` for it (`uv pip install matplotlib`).
+matplotlib was added to `.venv` for it (`uv pip install matplotlib`). An LLM shows in the graphs
+and tables only if its `--model_name` is a key of `LLMS` at the top of the script (Opus 5.5,
+`opus`, added on 28 Nov; its TSP run was skipped before).
+
+**R6 marks (29 Nov).** The script reads the counterexample verdicts of the winners from
+`runs/falsify/r6_*.jsonl` (lines `<run>:best` written by `src/falsify_cut.py`) and marks the cells
+of Tables 1 and 2: † when a run's winner is safe but not valid (the user's decision: these count
+in the tables), ‡ when one is refuted (its score stays until the run is re-scored with its best
+unrefuted cut). To check new winners, then redraw:
+
+    cd src && ../.venv/bin/python falsify_cut.py --out ../runs/falsify/r6_<date>.jsonl \
+        --population_file ../runs/<run>/population.json ...
+    cd ../graphs && ../.venv/bin/python make_graphs.py
 
 ### Step 49: the exact Claude model in each run, statistics for the tables, runs approved on 23 Nov
 - **The exact model.** `--model_name sonnet` or `opus` is an alias that moves to each new model.
@@ -2359,6 +2371,126 @@ use no GPU at any hour (`GPU_FREE_ALL_DAY` in fleet.py): an API LLM run, a set b
 selection may start between 08:00 and 18:00 on weekdays, and the morning job leaves them; the
 Ollama runs, prompt benches and the 2000 s benchmarks (wall-clock time) keep the night. Tests in
 `computer_connection/test_fleet.py`.
+
+### Step 51: a check at the end of every search, counterexamples then Lean (`prove_runs.py`, 30 Nov)
+The user asked for a Lean check at the end of each GA run and of each search without the GA.
+`src/prove_runs.py` takes the winner of each finished run and:
+1. runs the counterexample search (`proving/falsify.py`): refuted, safe but not valid, or no
+   counterexample;
+2. when the problem has a Lean model (TSP, CWLP, JSSP) and the cut is not refuted, asks a Claude
+   Code agent for a Lean proof (`prove_cut.py --harness agent`), Sonnet first, then Opus if Sonnet
+   does not prove it. A cut the search shows not valid is given the counterexample and asked for
+   `cut_safe` (it keeps an optimal solution) instead of `cut_valid`.
+
+It writes `runs/<run>/lean.json` (verdict, counterexample, Lean status `proved_valid`,
+`proved_safe`, `not_proved`, `no_statement`, `claimed_invalid`, `skipped_refuted` or
+`no_lean_model`, the prover and its folder `runs/proofs/<problem>/<run>_<model>_agent/`) and a
+line in `runs/proofs/prove_runs.jsonl`. A code already settled is not proved again
+(`runs/proofs/by_code.json`, seeded with the earlier proofs: a run whose winner is the seed cut
+reuses the seed's proof). A subscription limit stops the batch without writing anything for that
+run; `--max_per_day` caps the agent runs (proofs and counterexample searches). When the cap or a
+limit stops a run between two provers, the attempts already made are kept (`by_code.json`, marked
+`partial`) and counted (a `"partial"` line with `agent_runs` in `prove_runs.jsonl`): the next day
+starts with the next prover, not the same one again (fixed 1 Dec: every 30-min tick used to redo
+Sonnet's attempt on the same cut). A cut a prover claims invalid goes straight to the
+counterexample agent, not to the next prover. One copy at a time (a lock file).
+
+Lean is only on the Mac, so the end-of-run check runs there: `fleet.py report` (the fetch job,
+every 30 min) starts `prove_runs.py --new` in the background when `night_plan.json` has
+`"lean_check": {"enabled": true, "since": "20261110", "max_per_day": 20, "agent_models":
+["sonnet", "opus"]}`; its output goes to `computer_connection/logs/lean.log`. By hand:
+
+    cd src
+    ../.venv/bin/python prove_runs.py --runs ../runs/<run> ...   # these runs
+    ../.venv/bin/python prove_runs.py --new --dry_run            # what the fetch job would do
+
+Tests: `tests/test_prove_runs.py` (faked search and agent) and
+`computer_connection/test_fleet.py::test_lean_check_runs_only_when_the_plan_enables_it`.
+
+**Same day, a library of checked proofs** (`src/proving/library.py`, `lean/library/`). Every
+proof Lean accepts is copied into `lean/library/valid/<problem>/` or `lean/library/safe/<problem>/`
+(by the theorem it proves, `cut_valid` or `cut_safe`), as the complete file that compiled, with a
+label block at its top: cut families, proof techniques and a two-sentence summary (one short
+Sonnet call, `--label_model`), and the lemmas with their types, the size, the prover and the
+source, read from the text. `lean/library/INDEX.md` (generated, from `index.json`) lists the files
+per claim and problem with these labels. The agent's task (`prompts/proving.yaml`, `agent_task`)
+tells it to read the index first and to copy the definitions and lemmas it can use: final proofs
+may import only Mathlib, so a library proof is copied, never imported. `prove_cut.py` adds each
+new proof (`--no_library` to skip; with a non-default `--out_dir` the library goes to
+`<out_dir>/library`, so tests never touch the real one). The 13 proofs made before were added
+with `cd src && ../.venv/bin/python -m proving.library --rebuild`. A file with its label block
+compiles unchanged (`lake env lean lean/library/valid/cwlp/linking_agent_sonnet.lean`).
+Each proof `<name>.lean` also has a twin `<name>.py` with the cut's Python code and idea (user, 30 Nov): the agent greps a line of its own cut's code in the library's `*.py` to find a close cut already proved; the label block names the twin and quotes the idea, and INDEX.md has a Python column. `library.refresh()` adds the code of entries made without it.
+Tests: `tests/test_proving_library.py`.
+
+**7 Dec, the library reorganized** (115 proofs; the single INDEX.md had reached 140 KB, with 407
+family names). An agent now reads only `lean/library/index/<problem>.md` (4 to 35 KB): the shared
+lemmas with their statements, the proofs of each cut family (shortest first), one line per proof.
+- `lean/library/lemmas/<problem>.lean`: the lemmas many proofs share (tour structure, machine spans,
+  flow reduction, ...) in one file per problem that compiles as it is; kept by hand, copied by the
+  agents, never imported. Check one with `cd lean && lake env lean library/lemmas/tsp.lean`.
+- `src/proving/families.py`: the fixed list of 42 cut families (3 to 10 per problem) and the patterns that map
+  an LLM's free label to it; the free labels are kept in `labels`.
+- `cd src && ../.venv/bin/python -m proving.library --reindex` after a change of either (no LLM call).
+  The `.md` indexes are not in git: a missing one is written again from `index.json`.
+
+**Same day, degenerate counterexamples.** An agent may refute a cut on a 1x1 grid (IMO6) or a single
+cell (Corridor). True, but it says nothing about the sizes solved: `counterexample.degenerate` keeps
+these instances out of `--recheck`, of the table marks and of the analyses, and `proof_status.xlsx`
+says "only on a degenerate instance". A violation below 1e-4 of a cut Lean proved valid is solver
+rounding and is not reported as a counterexample.
+
+**Same day, the graphs.** `graphs/make_graphs.py` also draws `ga_vs_baselines.png` (every run's
+winner on the test set against default Gurobi and the seed cut, hollow = safe not valid, cross =
+refuted), `train_vs_test.png` (best training fitness against test score),
+`validity_verdicts.png` and `valid_vs_safe.png` (from the counterexample search of every stored
+cut, `runs/falsify/i4_*.jsonl`: share of each verdict, and each run's best valid cut against its
+best cut once safe ones are allowed), and `cut_verdicts.csv`. **Night plan:** 11 GA runs first in
+the queue so that the overview graphs have a line for every model and problem (Opus on the six
+problems other than the TSP, Muse on CWLP and JSSP, Sonnet on JSSP, MCND and Corridor).
+
+### Step 52: Lean models of the four other problems, and a counterexample agent (30 Nov)
+**Lean models.** `lean/EvoCut/Problems/{Mcnd,Gisp,Corridor,Imo6}.lean`, written by hand from
+`create_model`, constraint by constraint, in the style of the TSP / CWLP / JSSP ones: a
+Python → Lean table at the top (how labels become `Fin` indices: MCND nodes and commodities `1..n`
+are `0..n-1`, IMO6 rows and columns `1..N` are `0..N-1`, GISP and Corridor nodes keep their number;
+MCND arcs and GISP / Corridor edges are numbered in list order, Corridor arcs are `edge × Bool`
+for the two directions), the data assumptions, `Params`, `Vars`, `Feasible`, `obj`,
+`formulation`. Free variables outside the Python index sets (IMO6 strips with `a > b`) appear in
+no constraint and not in the objective, as `y` outside `Pair` in Jssp.lean. They are registered in
+`src/proving/problems.py` with a function per model that lists the assumptions an instance breaks:
+none of our 322 validity and benchmark instances of these problems breaks one.
+`lean/EvoCut/Sanity/Feasible.lean` builds, for each new model, a small instance and an explicit
+point and proves it feasible, so no model is empty (an empty model would make every cut "valid");
+it is part of `lake build`. Not reviewed by a human yet.
+(`lake build` fails on `lean/EvoCut/Cuts/CutProof.lean`, an old proof attempt of 16 Nov, unrelated;
+build the modules by name: `lake build EvoCut.Problems.Mcnd EvoCut.Sanity.Feasible`.)
+
+**Counterexample agent** (`src/proving/counterexample.py`, `counterexample_task` in
+`prompts/proving.yaml`). When no agent proves a cut (not proved, claimed invalid, or no
+statement), `prove_runs.py` asks one more agent (`--cex_model`, Opus by default, 20 min) to find
+a small instance that breaks it. The agent writes `instances.json` (create_model arguments as
+JSON) and runs `./try.sh`, which checks them with the counterexample search (Gurobi) and prints
+REFUTED / SAFE_NOT_VALID / NO_COUNTEREXAMPLE with the point and the violated row; every instance
+it tries is kept, and all are checked again at the end. Only that check counts: `lean.json`
+gets `"cex": {verdict, instance, point, row, broken_assumptions, ...}`. It counts toward
+`--max_per_day`. An instance on which an agent found a counterexample is useful for every cut of the problem: `cd src && ../.venv/bin/python -m proving.counterexample --recheck` checks every stored cut on those instances and appends the stronger verdicts to `runs/falsify/i4_zz_agent_instances.jsonl` (read last by the graphs, the analysis and `proof_status.xlsx`; on 30 Nov, two instances upgraded 94 cuts). Runs proved or failed before are checked again when needed (a failed proof
+without a search; a run of a problem that now has a Lean model). Tests:
+`tests/test_proving_counterexample.py`, `tests/test_prove_runs.py`.
+
+**The record of proof statuses** (`proof_status.xlsx` at the project root, `src/proof_status.py`,
+user's request of 30 Nov). Five statuses, the first that applies: Valid (Lean proof of
+`cut_valid`), Safe (Lean proof of `cut_safe`), Counter example (checked by Gurobi; a column says
+whether it breaks validity only, or safety too), Studied but not found (a Lean proof was tried,
+and the counterexample search), Not studied (no Lean proof tried yet). Sheets: Summary (counts per
+problem for the winners and for every stored cut, the legend), Winners (every finished run since
+10 Nov: status, test score, whether it is in the test tables, Lean result, prover, proof file,
+counterexamples, a Conflict flag when a cut is both proved and refuted), All stored cuts (every
+distinct cut from the counterexample search of all populations). Rebuilt by `prove_runs.py`
+after each run, and by every fetch tick even while a batch runs; by hand:
+`cd src && ../.venv/bin/python proof_status.py`. The counts are values written by the script
+(no LibreOffice on the Mac to compute formulas): never edit the file by hand. `openpyxl` was added
+to `.venv`. Tests: `tests/test_proof_status.py`.
 
 ## Code conventions
 - Type hints everywhere: parameters, return types (`-> None` included), class attributes

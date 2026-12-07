@@ -240,6 +240,14 @@ agent_task: |
     - `<<common_path>>`: the definitions `ValidCut` and `SafeCut`;
     - `<<lean_model_path>>`: the MILP model in Lean, and how Python names map to it;
     - `<<example_path>>`: a finished proof of another cut, as an example of style.
+    - `<<library_index>>`: the index of this problem in the LIBRARY of proofs already checked by
+      Lean. Read it before writing anything. It lists the shared lemmas (one file that compiles:
+      the facts about the model, e.g. how a route, an assignment or a schedule is built, are
+      proved there already), then the proofs by cut family, the shortest first. Each proof
+      `<name>.lean` has a twin `<name>.py`, the Python code and idea of the cut it proves: a cut
+      with code like yours shows you which statement and which lemmas worked. COPY the
+      definitions and lemmas you need into your part, renamed if a name clashes. Do not `import`
+      a library file (refused): copy.
 
   What to prove, one of:
     - `theorem cut_valid : formulation.ValidCut Cut`: every feasible point satisfies the cut.
@@ -267,6 +275,52 @@ agent_task: |
   ```
 
   The MILP model in Python, for reference (a cut's code runs right after create_model):
+  ```python
+  <<model_code>>
+  ```
+
+# When no agent proved the cut (prove_runs.py, 30 Nov): an agent looks for a counterexample; every
+# instance it proposes is checked by proving/counterexample.py (Gurobi), never trusted.
+# Placeholders: problem_name, idea, code, model_code, claim, known, instance_example.
+counterexample_task: |
+  You are an expert in mixed-integer linear programming. A cut for the <<problem_name>> model below
+  could not be proved <<claim>> in Lean. Your job now is the opposite: find a SMALL instance on
+  which the cut is wrong, or convince yourself that none exists.
+
+  Two kinds of counterexample, the first is stronger:
+    - REFUTED: on the instance, the model with the cut has a worse optimum than without it (or no
+      solution at all): the cut removes every optimal solution. This breaks both validity and
+      safety.
+    - SAFE_NOT_VALID: the cut removes a feasible solution, but some optimal solution survives.
+      This breaks validity only.
+  <<known>>
+
+  Your folder contains `cut.py` (the cut), `model.py` (create_model, the model it is added to)
+  and `try.sh`. Write `instances.json`: a JSON list of instances, each
+  {"name": "...", "args": {...}} where args are the arguments of create_model, in this format
+  (dict keys written as strings such as "(1, 2)" or "3", pairs as lists):
+  <<instance_example>>
+  Then run exactly `./try.sh` (nothing else on the command line). For each instance it prints the
+  verdict found by an exact search (Gurobi), and for a counterexample the row of the cut that is
+  violated and the feasible point. You may run it as often as you like with new instances.
+
+  How to search: read the cut and find the assumption it relies on (a degenerate size, ties,
+  zero costs, an equality the model does not force, a variable the model leaves free, a big-M,
+  a direction of an arc...). Build the smallest instance that breaks that assumption; try
+  several variants at once (up to 10 instances per file). Instances must be valid inputs of
+  create_model (same keys, consistent indices); keep them tiny (a few nodes, jobs or cells) so
+  each check takes seconds.
+
+  Stop when try.sh reports REFUTED, or after you have tried the cases you believe are the
+  dangerous ones. End with one short paragraph: what you tried and why the cut is (or seems)
+  correct or wrong. Only what try.sh reports counts.
+
+  The cut. IDEA: <<idea>>
+  ```python
+  <<code>>
+  ```
+
+  The model (create_model):
   ```python
   <<model_code>>
   ```

@@ -53,6 +53,8 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--instances", type=int, default=N_INSTANCES,
                         help=f"maximum cases per cut (IMO6 checks each N in {TINY_IMO6_SIZES} once)")
     parser.add_argument("--seed", type=int, default=0, help="seed of the tiny instances")
+    parser.add_argument("--skip_done", action="store_true",
+                        help="skip the cuts already in --out (to resume a search that was cut)")
     parser.add_argument("--out", default=os.path.join(parameters.RUNS_DIR, "falsify",
                                                        f"falsify_{time.strftime('%Y%m%d_%H%M%S')}.jsonl"))
     return parser.parse_args(argv)
@@ -63,7 +65,13 @@ def main(args: argparse.Namespace) -> List[Verdict]:
     verdicts: List[Verdict] = []
     instances: Dict[str, list] = {}
     with open(args.out, "a") as out:
+        done: set = set()
+        if args.skip_done and os.path.exists(args.out):
+            with open(args.out) as previous:
+                done = {json.loads(line).get("cut") for line in previous if line.strip()}
         for problem, label, code in cuts_of(args):
+            if label in done:
+                continue
             if problem not in instances:
                 instances[problem] = tiny_instances(problem, args.instances, args.seed)
             verdict: Verdict = falsify(problem, code, instances[problem])

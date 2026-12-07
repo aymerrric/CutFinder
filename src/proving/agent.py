@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import yaml
 
 from llm.claude_code import claude
-from proving import certificate
+from proving import certificate, library
 from proving.certificate import Verdict
 from proving.problems import LeanProblem
 from proving.retry_proxy import RetryProxy
@@ -203,7 +203,8 @@ class AgentProver:
             self.task_template, idea=idea, code=code, marker=MARKER, model_code=self.model_code.strip(),
             lean_model_path=os.path.join(self.lean_dir, *self.problem.module.split(".")) + ".lean",
             common_path=os.path.join(self.lean_dir, "EvoCut", "Common.lean"),
-            example_path=os.path.join(self.lean_dir, "EvoCut", "Cuts", "TspSeed.lean"))
+            example_path=os.path.join(self.lean_dir, "EvoCut", "Cuts", "TspSeed.lean"),
+            library_index=library.index_path(self.problem.name, os.path.join(self.lean_dir, "library")))
         with open(os.path.join(self.folder, "task.md"), "w") as f:
             f.write(task)
         return task

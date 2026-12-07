@@ -72,7 +72,8 @@ def test_fill_replaces_placeholders_once() -> None:
 def test_every_template_fills_and_shows_the_model(tmp_path: Path) -> None:
     prover = make(FakeLLM([]), tmp_path)
     values = dict(prover.values, idea="IDEA", code="CODE", statement="STATEMENT", feedback="FEEDBACK",
-                  marker="MARKER", common_path="C", lean_model_path="L", example_path="E")
+                  marker="MARKER", common_path="C", lean_model_path="L", example_path="E", library_index="I",
+                  problem_name="TSP", claim="valid", known="KNOWN", instance_example="EXAMPLE")
     for name, template in prover.templates.items():
         assert "<<" not in fill(template, **values), name
     system: str = fill(prover.templates["proof_system"], **values)
